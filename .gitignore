@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Training outputs
+checkpoints/
+outputs/
+runs/
+*.pth
+*.pt
+
+# IDE and OS
+.vscode/
+.DS_Store
