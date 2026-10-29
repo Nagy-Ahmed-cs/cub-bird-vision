@@ -33,9 +33,15 @@ def train_one_epoch(
     correct = 0
     total = 0
 
-    for images, labels in loader:
-        images = images.to(device)
-        labels = labels.to(device)
+    for batch in loader:
+        if isinstance(batch, dict):
+            images = batch["image"]
+            labels = batch["label"]
+        else:
+            images, labels = batch
+
+        images = images.to(device, non_blocking=True)
+        labels = labels.to(device, non_blocking=True).long()
 
         optimizer.zero_grad(set_to_none=True)
 
@@ -79,9 +85,15 @@ def evaluate(
     correct = 0
     total = 0
 
-    for images, labels in loader:
-        images = images.to(device)
-        labels = labels.to(device)
+    for batch in loader:
+        if isinstance(batch, dict):
+            images = batch["image"]
+            labels = batch["label"]
+        else:
+            images, labels = batch
+
+        images = images.to(device, non_blocking=True)
+        labels = labels.to(device, non_blocking=True).long()
 
         outputs = model(images)
         loss = criterion(outputs, labels)

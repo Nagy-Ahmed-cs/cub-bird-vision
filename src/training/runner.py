@@ -2,10 +2,16 @@
 import random
 
 import torch
+from torch.utils.data import DataLoader
+from torchvision import transforms as T
 
 from src.models.transfer_learning import build_resnet18
 from src.training.experiment import load_config
 from src.training.train import fit
+
+
+IMAGENET_MEAN = [0.485, 0.456, 0.406]
+IMAGENET_STD = [0.229, 0.224, 0.225]
 
 
 def set_seed(seed: int) -> None:
@@ -26,13 +32,68 @@ def build_model_from_config(config: dict) -> torch.nn.Module:
     )
 
 
+def build_dataloaders(config: dict):
+    from src.data.cub_data import get_datasets
+
+    # باقي كود بناء الـ DataLoader
+    """Build train and validation loaders from the configured CUB dataset."""
+    size = config["image_size"]
+
+    train_transform = T.Compose([
+        T.RandomResizedCrop(size),
+        T.RandomHorizontalFlip(),
+        T.ToTensor(),
+        T.Normalize(IMAGENET_MEAN, IMAGENET_STD),
+    ])
+
+    eval_transform = T.Compose([
+        T.Resize(round(size * 256 / 224)),
+        T.CenterCrop(size),
+        T.ToTensor(),
+        T.Normalize(IMAGENET_MEAN, IMAGENET_STD),
+    ])
+
+    datasets = get_datasets(
+        dedup="train",
+        fix_grayscale=True,
+        image_transform=train_transform,
+        eval_transform=eval_transform,
+    )
+
+    use_cuda = torch.cuda.is_available()
+    workers = config.get("num_workers", 2)
+
+    train_loader = DataLoader(
+        datasets["train"],
+        batch_size=config["batch_size"],
+        shuffle=True,
+        num_workers=workers,
+        pin_memory=use_cuda,
+    )
+
+    val_loader = DataLoader(
+        datasets["val"],
+        batch_size=config["batch_size"],
+        shuffle=False,
+        num_workers=workers,
+        pin_memory=use_cuda,
+    )
+
+    print(
+        f"Dataset sizes — train: {len(datasets['train'])}, "
+        f"validation: {len(datasets['val'])}"
+    )
+
+    return train_loader, val_loader
+
+
 def run_experiment(
     config_path: str,
     train_loader,
     val_loader,
     experiment_name: str = "transfer_learning",
 ) -> list[dict]:
-    """Load configuration and run one training experiment."""
+    """Run one experiment using supplied data loaders."""
     config = load_config(config_path)
     set_seed(config.get("seed", 42))
 
@@ -63,3 +124,25 @@ def run_experiment(
     )
 
     return history
+
+
+def run_configured_experiment(
+    config_path: str = "configs/transfer_learning.json",
+    experiment_name: str = "transfer_learning",
+) -> list[dict]:
+    """Build the real dataset loaders and run an experiment."""
+    config = load_config(config_path)
+    set_seed(config.get("seed", 42))
+
+    train_loader, val_loader = build_dataloaders(config)
+
+    return run_experiment(
+        config_path=config_path,
+        train_loader=train_loader,
+        val_loader=val_loader,
+        experiment_name=experiment_name,
+    )
+
+
+if __name__ == "__main__":
+    run_configured_experiment()
