@@ -4,55 +4,21 @@ __pycache__/
 *.egg-info/
 .venv/
 venv/
-<<<<<<< HEAD
-=======
-env/
-build/
-dist/
-
-# Testing and tooling caches
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.coverage
-htmlcov/
->>>>>>> ffed0d9 (Data loader for everyone to use)
 
 # Jupyter
 .ipynb_checkpoints/
 
-<<<<<<< HEAD
-=======
-# Dataset downloads and caches (re-created by src/data/cub_data.py)
-/data/
-hf_cache/
-
->>>>>>> ffed0d9 (Data loader for everyone to use)
 # Training outputs
 checkpoints/
 outputs/
 runs/
 *.pth
 *.pt
-<<<<<<< HEAD
 
 # IDE and OS
 .vscode/
-=======
-*.ckpt
-*.safetensors
-
-# Experiment tracking
-wandb/
-mlruns/
-lightning_logs/
-
-# Secrets
-.env
-.env.*
-
-# IDE and OS
-.vscode/
-.idea/
->>>>>>> ffed0d9 (Data loader for everyone to use)
 .DS_Store
+
+# Dataset downloads and caches (re-created by src/data/cub_data.py)
+/data/
+hf_cache/
