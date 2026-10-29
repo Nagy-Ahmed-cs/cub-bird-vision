@@ -1,0 +1,50 @@
+
+# ==========================================
+# CUB-Bird-Vision - Project Dependencies
+# ==========================================
+
+# Deep Learning
+torch
+torchvision
+
+# Dataset Loading
+datasets
+huggingface_hub
+
+# Image Processing
+Pillow
+opencv-python
+
+# Data Processing
+numpy
+pandas
+scipy
+
+# Visualization and EDA
+matplotlib
+seaborn
+
+# Evaluation Metrics
+scikit-learn
+torchmetrics
+
+# Progress Bars and Utilities
+tqdm
+PyYAML
+
+# Experiment Tracking
+tensorboard
+
+# Hyperparameter Tuning
+optuna
+
+# Captioning / Text Processing
+nltk
+torchtext
+
+# Grad-CAM Explainability
+grad-cam
+
+# Notebook Support (experimentation only)
+jupyter
+ipykernel
