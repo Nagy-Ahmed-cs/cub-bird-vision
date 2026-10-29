@@ -1,0 +1,17 @@
+
+{
+  "model": "resnet18",
+  "num_classes": 200,
+  "pretrained": true,
+  "training_mode": "fine_tune_layer4",
+  "image_size": 224,
+  "batch_size": 8,
+  "epochs": 5,
+  "learning_rate": 0.0001,
+  "weight_decay": 0.0001,
+  "use_amp": true,
+  "seed": 42,
+  "num_workers": 2,
+  "checkpoint_dir": "checkpoints",
+  "results_dir": "outputs/experiments"
+}
