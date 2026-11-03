@@ -39,12 +39,20 @@ def build_dataloaders(config: dict):
     """Build train and validation loaders from the configured CUB dataset."""
     size = config["image_size"]
 
-    train_transform = T.Compose([
-        T.RandomResizedCrop(size),
-        T.RandomHorizontalFlip(),
-        T.ToTensor(),
-        T.Normalize(IMAGENET_MEAN, IMAGENET_STD),
-    ])
+    augmentation = config.get("augmentation", "default")
+    if augmentation == "scratch":
+        from src.data.transforms import scratch_train_transforms
+
+        train_transform = scratch_train_transforms(size)
+    elif augmentation == "default":
+        train_transform = T.Compose([
+            T.RandomResizedCrop(size),
+            T.RandomHorizontalFlip(),
+            T.ToTensor(),
+            T.Normalize(IMAGENET_MEAN, IMAGENET_STD),
+        ])
+    else:
+        raise ValueError(f"Unsupported augmentation: {augmentation}")
 
     eval_transform = T.Compose([
         T.Resize(round(size * 256 / 224)),
@@ -92,9 +100,10 @@ def run_experiment(
     train_loader,
     val_loader,
     experiment_name: str = "transfer_learning",
+    overrides: dict | None = None,
 ) -> list[dict]:
     """Run one experiment using supplied data loaders."""
-    config = load_config(config_path)
+    config = {**load_config(config_path), **(overrides or {})}
     set_seed(config.get("seed", 42))
 
     device = torch.device(
@@ -121,6 +130,12 @@ def run_experiment(
         experiment_name=experiment_name,
         config=config,
         results_dir=config["results_dir"],
+        head_learning_rate=config.get("head_learning_rate"),
+        lr_schedule=config.get("lr_schedule", "constant"),
+        warmup_epochs=config.get("warmup_epochs", 0),
+        label_smoothing=config.get("label_smoothing", 0.0),
+        ema_decay=config.get("ema_decay"),
+        tta=config.get("tta", False),
     )
 
     return history
@@ -129,9 +144,13 @@ def run_experiment(
 def run_configured_experiment(
     config_path: str = "configs/transfer_learning.json",
     experiment_name: str = "transfer_learning",
+    overrides: dict | None = None,
 ) -> list[dict]:
-    """Build the real dataset loaders and run an experiment."""
-    config = load_config(config_path)
+    """Build the real dataset loaders and run an experiment.
+
+    overrides replaces config values, e.g. {"epochs": 30}.
+    """
+    config = {**load_config(config_path), **(overrides or {})}
     set_seed(config.get("seed", 42))
 
     train_loader, val_loader = build_dataloaders(config)
@@ -141,6 +160,7 @@ def run_configured_experiment(
         train_loader=train_loader,
         val_loader=val_loader,
         experiment_name=experiment_name,
+        overrides=overrides,
     )
 
 

@@ -4,6 +4,7 @@
     python -m src.cli train --model scratch  --epochs 300
     python -m src.cli train --model convnext --mode fine_tune_all --epochs 30
     python -m src.cli train --model resnet18 --config configs/transfer_learning.json
+    python -m src.cli train --model resnet18 --config configs/fine_tune_all_plus.json --name resnet18_plus
 
     # Grid or random hyperparameter search (best trial becomes the default checkpoint)
     python -m src.cli search --model resnet18 --config configs/transfer_learning.json --method grid
@@ -82,7 +83,10 @@ def cmd_train(args):
     else:
         from src.classifiers.resnet18 import ResNet18Classifier
 
-        ResNet18Classifier().train(args.config, args.name)
+        overrides = {"epochs": args.epochs, "batch_size": args.batch_size,
+                     "num_workers": args.num_workers, "image_size": args.img_size}
+        ResNet18Classifier().train(args.config, args.name,
+                                   **{k: v for k, v in overrides.items() if v is not None})
 
 
 def cmd_search(args):
@@ -225,7 +229,7 @@ def build_parser():
 
     p = sub.add_parser("train", help="train a model")
     add_model(p)
-    g = p.add_argument_group("scratch and convnext")
+    g = p.add_argument_group("all models (resnet18: override the config)")
     g.add_argument("--epochs", type=int)
     g.add_argument("--batch-size", type=int)
     g.add_argument("--num-workers", type=int)
@@ -236,7 +240,7 @@ def build_parser():
                    choices=("feature_extraction", "fine_tune_last_stage",
                             "fine_tune_all", "two_stage"))
     g.add_argument("--head-only-epochs", type=int, help="first phase of --mode two_stage")
-    g.add_argument("--img-size", type=int)
+    g.add_argument("--img-size", type=int, help="also overrides the resnet18 config")
     g.add_argument("--out", help="checkpoint path")
     g = p.add_argument_group("resnet18")
     g.add_argument("--config", default="configs/transfer_learning.json")

@@ -1,0 +1,123 @@
+{
+  "classes": {
+    "train_min": 29,
+    "train_max": 30,
+    "test_min": 11,
+    "test_max": 30,
+    "test_below_25": 14,
+    "fewest_test": [
+      [
+        "Least Auklet",
+        11
+      ],
+      [
+        "Crested Auklet",
+        14
+      ],
+      [
+        "Spotted Catbird",
+        15
+      ],
+      [
+        "Rhinoceros Auklet",
+        18
+      ],
+      [
+        "Whip poor Will",
+        19
+      ]
+    ]
+  },
+  "images": {
+    "width_median": 500.0,
+    "height_median": 375.0,
+    "max_side": 500,
+    "min_side": 120,
+    "landscape_share": 0.7767220902612827,
+    "modes": {
+      "RGB": 11780,
+      "L": 8
+    },
+    "brightness_mean": 124.40967559814453
+  },
+  "captions": {
+    "captions": 59940,
+    "duplicate_captions": 9463,
+    "vocab_raw": 6690,
+    "vocab_clean": 4055,
+    "singletons_clean": 1854,
+    "len_mean": 15.30920920920921,
+    "len_p95": 25.0,
+    "len_max": 66,
+    "non_ascii_captions": 27,
+    "top_words": [
+      "black",
+      "white",
+      "brown",
+      "beak",
+      "belly",
+      "small",
+      "wings",
+      "yellow",
+      "bill",
+      "long",
+      "grey",
+      "breast",
+      "crown",
+      "head",
+      "orange"
+    ]
+  },
+  "augmentation": {
+    "species": "Scissor tailed Flycatcher",
+    "other": "Le Conte Sparrow"
+  },
+  "results": {
+    "scratch": {
+      "top1": 0.6827752847773559,
+      "top5": 0.8784949948222299,
+      "mean_class_acc": 0.6848108515854708,
+      "macro_f1": 0.6796776509981137,
+      "nll": 1.632754072905604,
+      "ece": 0.23146806018861096
+    },
+    "resnet18": {
+      "top1": 0.7632033137728684,
+      "top5": 0.9364860200207111,
+      "mean_class_acc": 0.7647091817923113,
+      "macro_f1": 0.7622160651325208,
+      "nll": 1.0145830294777312,
+      "ece": 0.1335901978080175
+    },
+    "convnext": {
+      "top1": 0.8910942354159476,
+      "top5": 0.9798066965826717,
+      "mean_class_acc": 0.8915260707594804,
+      "macro_f1": 0.8903341190753281,
+      "nll": 0.5909995586127345,
+      "ece": 0.1457746191826086
+    }
+  },
+  "results_tta_top1": {
+    "scratch": 0.6870900931998619,
+    "resnet18": 0.7744218156713842,
+    "convnext": 0.8898860890576459
+  },
+  "results_tta": {
+    "scratch": {
+      "top1": 0.6870900931998619,
+      "top5": 0.8810838798757336,
+      "mean_class_acc": 0.6887033267327989
+    },
+    "resnet18": {
+      "top1": 0.7744218156713842,
+      "top5": 0.9430445288229202,
+      "mean_class_acc": 0.7761262703120986
+    },
+    "convnext": {
+      "top1": 0.8898860890576459,
+      "top5": 0.9798066965826717,
+      "mean_class_acc": 0.8903466597288897
+    }
+  }
+}

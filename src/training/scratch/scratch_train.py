@@ -24,8 +24,9 @@ from src.evaluation.metrics import evaluate
 EPOCHS          = 300           # from scratch on ~5k images needs long training
 WARMUP_EPOCHS   = 5
 BATCH_SIZE      = 32            # same speed as 64 on an M1, and ~1GB less memory
-PEAK_LR_AT_64   = 0.05          # cosine-decayed to 0. Scaled linearly with batch size
-WEIGHT_DECAY    = 5e-4          # small datasets want stronger decay
+PEAK_LR_AT_64   = 0.1           # cosine-decayed to 0. Scaled linearly with batch size
+                                # (0.05 at batch 32: best in the grid search)
+WEIGHT_DECAY    = 1e-3          # small datasets want stronger decay (grid search best)
 LABEL_SMOOTHING = 0.1
 MIX_PROB        = 0.8           # share of batches that get CutMix or MixUp
 CUTMIX_ALPHA    = 1.0
