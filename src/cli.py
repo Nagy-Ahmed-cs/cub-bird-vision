@@ -1,0 +1,314 @@
+"""Command line entry point. Run from the repo root:
+
+    # Train
+    python -m src.cli train --model scratch  --epochs 300
+    python -m src.cli train --model convnext --mode fine_tune_all --epochs 30
+    python -m src.cli train --model resnet18 --config configs/transfer_learning.json
+
+    # Grid or random hyperparameter search (best trial becomes the default checkpoint)
+    python -m src.cli search --model resnet18 --config configs/transfer_learning.json --method grid
+    python -m src.cli search --model convnext --method random --max-trials 3 --epochs 5
+    python -m src.cli search --model scratch  --method grid --epochs 30
+
+    # Inference (--weights defaults to the model's checkpoint in checkpoints/)
+    python -m src.cli evaluate --model convnext --tta
+    python -m src.cli predict  --model convnext --image path/to/bird.jpg --top-k 3
+    python -m src.cli predict-random --model convnext   # random test image vs. true label
+    python -m src.cli gradcam  --model convnext --image path/to/bird.jpg
+
+    # Training curves from a CSV log
+    python -m src.cli plot --csv checkpoints/convnext_tiny_448.csv
+"""
+
+import argparse
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+MODELS = ("scratch", "convnext", "resnet18")
+
+DEFAULT_WEIGHTS = {
+    # The EMA weights if trained here, else the raw ones.
+    "scratch": ["checkpoints/cub_resnet.pth", "checkpoints/cub_resnet_raw.pth"],
+    "convnext": ["checkpoints/convnext_tiny_448.pt"],
+    "resnet18": ["checkpoints/transfer_learning.pt"],
+}
+
+
+def default_weights(model):
+    paths = [REPO_ROOT / p for p in DEFAULT_WEIGHTS[model]]
+    return next((p for p in paths if p.exists()), paths[0])
+
+
+def load_classifier(model, weights=None, device=None):
+    """The model's classifier from src/classifiers/, with trained weights."""
+    weights = weights or default_weights(model)
+    if model == "scratch":
+        from src.classifiers.scratch import ScratchCUBClassifier
+        clf = ScratchCUBClassifier(weights=weights, device=device)
+    elif model == "convnext":
+        from src.classifiers.convnext import ConvNeXtCUBClassifier
+        clf = ConvNeXtCUBClassifier(weights=weights, device=device)
+    else:
+        from src.classifiers.resnet18 import ResNet18Classifier
+        clf = ResNet18Classifier(weights=weights, device=device)
+    print(f"Using {clf.device} | {model} | weights: {weights}")
+    return clf
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_train(args):
+    if args.model == "scratch":
+        from src.classifiers.scratch import ScratchCUBClassifier
+        from src.training.scratch import scratch_train as s
+
+        ScratchCUBClassifier(weights=args.weights, device=args.device).train(
+            epochs=args.epochs or s.EPOCHS,
+            batch_size=args.batch_size or s.BATCH_SIZE,
+            num_workers=s.NUM_WORKERS if args.num_workers is None else args.num_workers,
+        )
+    elif args.model == "convnext":
+        from src.classifiers.convnext import ConvNeXtCUBClassifier
+        from src.training.convnext import convnext_train as c
+
+        ConvNeXtCUBClassifier(device=args.device, img_size=args.img_size or c.IMG_SIZE).train(
+            mode=args.mode,
+            epochs=args.epochs or c.EPOCHS,
+            head_only_epochs=args.head_only_epochs or c.HEAD_ONLY_EPOCHS,
+            batch_size=args.batch_size or c.BATCH_SIZE,
+            num_workers=c.NUM_WORKERS if args.num_workers is None else args.num_workers,
+            out_path=args.out or c.OUT_PATH,
+        )
+    else:
+        from src.classifiers.resnet18 import ResNet18Classifier
+
+        ResNet18Classifier().train(args.config, args.name)
+
+
+def cmd_search(args):
+    from src.training.hparam_search import best_trial, promote
+
+    seed = 42 if args.seed is None else args.seed
+    if args.model == "scratch":
+        from src.training.scratch import scratch_train as s
+        from src.training.scratch.search import SEARCH_EPOCHS, search
+
+        results = search(
+            args.method, args.max_trials, seed,
+            epochs=args.epochs or SEARCH_EPOCHS,
+            batch_size=args.batch_size or s.BATCH_SIZE,
+            num_workers=s.NUM_WORKERS if args.num_workers is None else args.num_workers,
+            device=args.device,
+        )
+    elif args.model == "convnext":
+        from src.training.convnext import convnext_train as c
+        from src.training.convnext.search import SEARCH_EPOCHS, search
+
+        results = search(
+            args.method, args.max_trials, seed, mode=args.mode,
+            epochs=args.epochs or SEARCH_EPOCHS,
+            head_only_epochs=args.head_only_epochs or c.HEAD_ONLY_EPOCHS,
+            batch_size=args.batch_size or c.BATCH_SIZE,
+            num_workers=c.NUM_WORKERS if args.num_workers is None else args.num_workers,
+            img_size=args.img_size or c.IMG_SIZE, device=args.device,
+        )
+    else:
+        from src.training.resnet18.experiment import load_config
+        from src.training.resnet18.runner import build_dataloaders, set_seed
+        from src.training.resnet18.search import run_search
+
+        config = load_config(args.config)
+        if args.seed is None:
+            seed = config.get("seed", 42)
+        set_seed(seed)
+        train_loader, val_loader = build_dataloaders(config)
+        results = run_search(args.config, train_loader, val_loader, args.method,
+                             max_trials=args.max_trials, seed=seed)
+        for row in results:
+            row["checkpoint"] = f"{config['checkpoint_dir']}/{row['experiment_name']}.pt"
+
+    best = best_trial(results)
+    print(f"\nBest trial: {best['trial']} | val acc {best['best_val_accuracy']} | {best['checkpoint']}")
+    if args.no_promote:
+        return
+    default = REPO_ROOT / DEFAULT_WEIGHTS[args.model][0]
+    backup = promote(best["checkpoint"], default)
+    if backup:
+        print(f"Moved the previous {default.name} to {backup}")
+    print(f"Copied the best trial to {default}; predict/evaluate/gradcam now use it")
+
+
+def cmd_evaluate(args):
+    from src.evaluation.metrics import format_report
+
+    clf = load_classifier(args.model, args.weights, args.device)
+    results = clf.evaluate(args.split, tta=args.tta)
+    title = f"{args.split.upper()} RESULTS (flip TTA {'on' if args.tta else 'off'})"
+    print(format_report(results, clf.class_names, title=title))
+
+
+def cmd_predict(args):
+    clf = load_classifier(args.model, args.weights, args.device)
+    for path, guesses in zip(args.image, clf.predict(args.image, top_k=args.top_k)):
+        print(f"\n{path}")
+        for guess in guesses:
+            print(f"  {guess['species']:<35} {guess['confidence']:.2%}")
+
+
+def cmd_predict_random(args):
+    import random
+
+    from src.data.cub_data import get_datasets
+
+    clf = load_classifier(args.model, args.weights, args.device)
+    dataset = get_datasets()[args.split]
+    rng = random.Random(args.seed)
+    indices = rng.sample(range(len(dataset)), args.count)
+
+    correct = 0
+    for idx in indices:
+        row = dataset[idx]
+        true_label = row["label"]
+        guesses = clf.predict(row["image"], top_k=args.top_k)
+        hit = guesses[0]["label"] == true_label
+        correct += hit
+        print(f"\n{args.split} image #{idx} (id {row['id']})")
+        print(f"  true:      {clf.class_names[true_label]}")
+        print(f"  predicted: {guesses[0]['species']}  [{'CORRECT' if hit else 'WRONG'}]")
+        for guess in guesses:
+            mark = "*" if guess["label"] == true_label else " "
+            print(f"  {mark} {guess['species']:<35} {guess['confidence']:.2%}")
+        if args.save_dir:
+            out_dir = Path(args.save_dir)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            out = out_dir / f"{args.split}_{idx}_{args.model}.jpg"
+            row["image"].convert("RGB").save(out)
+            print(f"  saved image -> {out}")
+    if args.count > 1:
+        print(f"\ntop-1: {correct}/{args.count} correct")
+
+
+def cmd_gradcam(args):
+    from src.visualization.gradcam import GradCAM, denormalize, save_overlay
+
+    clf = load_classifier(args.model, args.weights, args.device)
+    cam = GradCAM(clf.model, clf.gradcam_layer)
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    for path in args.image:
+        x = clf.preprocess(path)
+        heatmap, label = cam(x.unsqueeze(0).to(clf.device))
+        out = out_dir / f"{Path(path).stem}_{args.model}_gradcam.png"
+        save_overlay(denormalize(x), heatmap, out, title=f"predicted: {clf.class_names[label]}")
+        print(f"{path}: {clf.class_names[label]} -> {out}")
+    cam.remove()
+
+
+def cmd_plot(args):
+    from src.visualization.plots import plot_history
+
+    print(plot_history(args.csv, args.out))
+
+
+# ---------------------------------------------------------------- parser
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="python -m src.cli", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def add_model(p):
+        p.add_argument("--task", choices=("classification",), default="classification")
+        p.add_argument("--model", choices=MODELS, required=True)
+        p.add_argument("--device", help="cuda, mps or cpu (default: the model's choice)")
+
+    p = sub.add_parser("train", help="train a model")
+    add_model(p)
+    g = p.add_argument_group("scratch and convnext")
+    g.add_argument("--epochs", type=int)
+    g.add_argument("--batch-size", type=int)
+    g.add_argument("--num-workers", type=int)
+    g = p.add_argument_group("scratch")
+    g.add_argument("--weights", help="start from these weights")
+    g = p.add_argument_group("convnext")
+    g.add_argument("--mode", default="fine_tune_all",
+                   choices=("feature_extraction", "fine_tune_last_stage",
+                            "fine_tune_all", "two_stage"))
+    g.add_argument("--head-only-epochs", type=int, help="first phase of --mode two_stage")
+    g.add_argument("--img-size", type=int)
+    g.add_argument("--out", help="checkpoint path")
+    g = p.add_argument_group("resnet18")
+    g.add_argument("--config", default="configs/transfer_learning.json")
+    g.add_argument("--name", default="transfer_learning", help="experiment name")
+    p.set_defaults(func=cmd_train)
+
+    p = sub.add_parser("search", help="grid or random hyperparameter search")
+    p.add_argument("--model", choices=MODELS, default="resnet18")
+    p.add_argument("--device", help="cuda, mps or cpu (scratch and convnext)")
+    p.add_argument("--method", choices=("grid", "random"), default="grid")
+    p.add_argument("--max-trials", type=int)
+    p.add_argument("--seed", type=int, help="shuffle seed for --method random")
+    p.add_argument("--no-promote", action="store_true",
+                   help="don't copy the best trial to the model's default checkpoint")
+    g = p.add_argument_group("scratch and convnext")
+    g.add_argument("--epochs", type=int, help="per trial (default: 30 scratch, 5 convnext)")
+    g.add_argument("--batch-size", type=int)
+    g.add_argument("--num-workers", type=int)
+    g = p.add_argument_group("convnext")
+    g.add_argument("--mode", default="fine_tune_all",
+                   choices=("feature_extraction", "fine_tune_last_stage",
+                            "fine_tune_all", "two_stage"))
+    g.add_argument("--head-only-epochs", type=int, help="first phase of --mode two_stage")
+    g.add_argument("--img-size", type=int)
+    g = p.add_argument_group("resnet18")
+    g.add_argument("--config", default="configs/transfer_learning.json")
+    p.set_defaults(func=cmd_search)
+
+    p = sub.add_parser("evaluate", help="metrics on a dataset split")
+    add_model(p)
+    p.add_argument("--weights", help="checkpoint (default: the model's)")
+    p.add_argument("--split", choices=("train", "val", "test"), default="test")
+    p.add_argument("--tta", action="store_true", help="average with the flipped image")
+    p.set_defaults(func=cmd_evaluate)
+
+    p = sub.add_parser("predict", help="predict the species of images")
+    add_model(p)
+    p.add_argument("--weights", help="checkpoint (default: the model's)")
+    p.add_argument("--image", nargs="+", required=True)
+    p.add_argument("--top-k", type=int, default=3)
+    p.set_defaults(func=cmd_predict)
+
+    p = sub.add_parser("predict-random",
+                       help="predict random dataset images and compare with the true label")
+    add_model(p)
+    p.add_argument("--weights", help="checkpoint (default: the model's)")
+    p.add_argument("--split", choices=("train", "val", "test"), default="test")
+    p.add_argument("--count", type=int, default=1, help="how many random images")
+    p.add_argument("--seed", type=int, help="fix the random pick (default: different each run)")
+    p.add_argument("--top-k", type=int, default=3)
+    p.add_argument("--save-dir", help="also save the picked images here to look at")
+    p.set_defaults(func=cmd_predict_random)
+
+    p = sub.add_parser("gradcam", help="save Grad-CAM heatmaps for images")
+    add_model(p)
+    p.add_argument("--weights", help="checkpoint (default: the model's)")
+    p.add_argument("--image", nargs="+", required=True)
+    p.add_argument("--out-dir", default="outputs/gradcam")
+    p.set_defaults(func=cmd_gradcam)
+
+    p = sub.add_parser("plot", help="plot training curves from a CSV log")
+    p.add_argument("--csv", required=True)
+    p.add_argument("--out")
+    p.set_defaults(func=cmd_plot)
+
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

@@ -6,8 +6,8 @@ from torch.utils.data import DataLoader
 from torchvision import transforms as T
 
 from src.models.transfer_learning import build_resnet18
-from src.training.experiment import load_config
-from src.training.train import fit
+from src.training.resnet18.experiment import load_config
+from src.training.resnet18.train import fit
 
 
 IMAGENET_MEAN = [0.485, 0.456, 0.406]

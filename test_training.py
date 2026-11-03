@@ -3,7 +3,7 @@ import torch
 from torch.utils.data import DataLoader, TensorDataset
 
 from src.models.transfer_learning import build_resnet18
-from src.training.train import fit
+from src.training.resnet18.train import fit
 
 # Small synthetic dataset: this is only a pipeline test.
 images = torch.randn(8, 3, 224, 224)
