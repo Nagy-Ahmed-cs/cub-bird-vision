@@ -1,0 +1,23 @@
+{
+  "model": "resnet18",
+  "num_classes": 200,
+  "pretrained": true,
+  "training_mode": "fine_tune_all",
+  "image_size": 224,
+  "batch_size": 32,
+  "epochs": 30,
+  "learning_rate": 0.0001,
+  "head_learning_rate": 0.001,
+  "weight_decay": 0.0001,
+  "lr_schedule": "cosine",
+  "warmup_epochs": 2,
+  "label_smoothing": 0.1,
+  "ema_decay": 0.999,
+  "tta": true,
+  "augmentation": "scratch",
+  "use_amp": true,
+  "seed": 42,
+  "num_workers": 4,
+  "checkpoint_dir": "checkpoints",
+  "results_dir": "outputs/experiments"
+}
