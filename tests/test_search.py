@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from src.training.search import run_search
+from src.training.resnet18.search import run_search
 
 
 class TestSearch(unittest.TestCase):
@@ -46,7 +46,7 @@ class TestSearch(unittest.TestCase):
             ]
 
             with patch(
-                "src.training.search.run_experiment",
+                "src.training.resnet18.search.run_experiment",
                 return_value=fake_history,
             ) as mock_run:
                 results = run_search(

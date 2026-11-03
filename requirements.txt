@@ -6,6 +6,7 @@
 # Deep Learning
 torch
 torchvision
+timm
 
 # Dataset Loading
 datasets
