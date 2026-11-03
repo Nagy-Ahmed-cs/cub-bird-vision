@@ -10,8 +10,8 @@ from tempfile import TemporaryDirectory
 
 import torch
 
-from src.training.experiment import load_config
-from src.training.runner import run_experiment
+from src.training.resnet18.experiment import load_config
+from src.training.resnet18.runner import run_experiment
 
 
 # Initial search space: 3 learning rates x 2 weight decay values.

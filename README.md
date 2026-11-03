@@ -61,50 +61,77 @@ python -c "import torch; print('PyTorch:', torch.__version__); print('CUDA avail
 
 ## Project Structure
 
-The structure below is the planned organization; files will be
-added incrementally as implementation progresses.
-
 ```text
 cub-bird-vision/
-├── configs/                  # Experiment configurations
-├── notebooks/                # Exploration and experiments only
+├── configs/                     # dataset settings + ResNet-18 experiment settings
+├── notebooks/                   # experiments only (EDA, scratch vs. transfer)
 ├── src/
-│   ├── data/                 # Dataset loading and transforms
-│   ├── models/               # CNN and pretrained encoders
-│   ├── training/              # Training and tuning routines
-│   ├── evaluation/            # Metrics and model comparison
-│   ├── visualization/         # Curves and Grad-CAM
-│   └── cli.py                 # Training and inference entry point
-├── outputs/                  # Local outputs; not committed
-├── TRANSFER_LEARNING_PLAN.txt
+│   ├── data/
+│   │   ├── cub_data.py          # CUB loading, dedup, grayscale fix, fixed val split
+│   │   └── transforms.py        # scratch CNN and ConvNeXt transforms
+│   ├── models/                  # network definitions only
+│   │   ├── scratch_cnn.py       #   CUBResNet, trained from scratch
+│   │   ├── convnext.py          #   ConvNeXt from timm
+│   │   └── transfer_learning.py #   ResNet-18
+│   ├── training/                # one training loop per model
+│   │   ├── scratch/                     #   scratch_train.py: SGD, CutMix/MixUp, EMA; search.py
+│   │   ├── convnext/                    #   convnext_train.py: AdamW, head/backbone LRs, modes; search.py
+│   │   ├── hparam_search.py             #   grid/random search shared by scratch and convnext
+│   │   └── resnet18/                    #   ResNet-18 + grid/random search
+│   │       └── train.py, runner.py, experiment.py, search.py
+│   ├── classifiers/             # what the CLI uses: train / load / evaluate / predict
+│   │   ├── scratch.py           #   ScratchCUBClassifier
+│   │   ├── convnext.py          #   ConvNeXtCUBClassifier
+│   │   └── resnet18.py          #   ResNet18Classifier
+│   ├── evaluation/metrics.py    # top-1, top-5, per-class accuracy, report
+│   ├── visualization/           # training curves, Grad-CAM
+│   └── cli.py                   # command line entry point
+├── checkpoints/                 # trained weights (not committed)
+├── outputs/                     # figures and logs
 ├── requirements.txt
 └── README.md
 ```
 
-## Milestone 1: Classification and Encoder Training
-
-The first milestone covers EDA, classification, and encoder training.
-
-Planned classification work:
-
-1. Train a CNN from scratch as a baseline (team task).
-2. Train a pretrained model using transfer learning.
-3. Compare feature extraction and fine-tuning.
-4. Perform both Grid Search and Random Search on a selected
-   hyperparameter subset and compare their results.
-5. Track experiments and visualize training/validation curves.
-6. Use Grad-CAM to explain correct and incorrect predictions.
-7. Evaluate using multiple classification metrics.
-
-The transfer-learning implementation and exact commands will be
-documented here as the code becomes available.
-
 ## Training and Inference
 
-The final project must provide a Python command-line interface.
-The exact commands will be added after the CLI and configuration
-files have been implemented. Do not treat planned commands as
-working commands until they have been tested.
+Run everything from the repository root. Trained weights go in
+`checkpoints/` (download them from the team's Google Drive):
+
+| Model | Weights |
+| --- | --- |
+| CNN from scratch | `checkpoints/cub_resnet.pth` (EMA) or `checkpoints/cub_resnet_raw.pth` |
+| ConvNeXt-T | `checkpoints/convnext_tiny_448.pt` |
+| ResNet-18 | `checkpoints/transfer_learning.pt` |
+
+```bash
+# Train
+python -m src.cli train --model scratch --epochs 300
+python -m src.cli train --model convnext --mode fine_tune_all --epochs 30
+python -m src.cli train --model resnet18 --config configs/transfer_learning.json
+
+# Grid or random hyperparameter search. The best trial is copied to the
+# model's default checkpoint (the old one is kept, renamed with a timestamp);
+# pass --no-promote to skip that.
+python -m src.cli search --model resnet18 --config configs/transfer_learning.json --method grid
+python -m src.cli search --model resnet18 --method random --max-trials 3
+python -m src.cli search --model convnext --method grid --epochs 5
+python -m src.cli search --model scratch --method random --max-trials 3 --epochs 30
+
+# Evaluate on the test split (top-1, top-5, mean class accuracy, hardest classes)
+python -m src.cli evaluate --model convnext --tta
+
+# Predict, and explain with Grad-CAM (heatmaps saved to outputs/gradcam/)
+python -m src.cli predict --model convnext --image path/to/bird.jpg --top-k 3
+python -m src.cli predict-random --model convnext --count 5   # random test images vs. true labels
+python -m src.cli gradcam --model convnext --image path/to/bird.jpg
+
+# Plot training curves from a CSV log
+python -m src.cli plot --csv checkpoints/convnext_tiny_448.csv
+```
+
+`--model` is `scratch`, `convnext` or `resnet18`. `--weights` overrides the
+default checkpoint, and `--device` the default device. ConvNeXt modes:
+`feature_extraction`, `fine_tune_last_stage`, `fine_tune_all`, `two_stage`.
 
 ## Experiment Reproducibility
 
