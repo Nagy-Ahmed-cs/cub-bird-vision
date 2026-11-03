@@ -108,6 +108,9 @@ Run everything from the repository root. Trained weights go in
 python -m src.cli train --model scratch --epochs 300
 python -m src.cli train --model convnext --mode fine_tune_all --epochs 30
 python -m src.cli train --model resnet18 --config configs/transfer_learning.json
+# ResNet-18 with the scratch CNN's recipe (warmup + cosine, head LR 10x backbone,
+# label smoothing, EMA, flip TTA on val, scratch augmentation): 77.4% test top-1
+python -m src.cli train --model resnet18 --config configs/fine_tune_all_plus.json --name resnet18_plus
 
 # Grid or random hyperparameter search. The best trial is copied to the
 # model's default checkpoint (the old one is kept, renamed with a timestamp);

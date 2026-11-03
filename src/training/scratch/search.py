@@ -9,7 +9,7 @@ from src.training.hparam_search import RESULTS_DIR, TRIAL_DIR, run_search
 from src.training.scratch import scratch_train as s
 
 # 3 peak learning rates x 2 weight decay values. The default peak lr at
-# batch 32 is 0.025 (PEAK_LR_AT_64 scaled by batch size).
+# batch 32 is 0.05 (PEAK_LR_AT_64 scaled by batch size).
 SEARCH_SPACE = {
     "peak_lr": [0.05, 0.025, 0.0125],
     "weight_decay": [5e-4, 1e-3],

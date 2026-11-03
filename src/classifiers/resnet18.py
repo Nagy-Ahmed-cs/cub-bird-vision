@@ -79,9 +79,12 @@ class ResNet18Classifier:
     def img_size(self):
         return self.config.get("image_size", 224)
 
-    def train(self, config_path=DEFAULT_CONFIG, experiment_name="transfer_learning"):
-        """Run the team's experiment; saves {checkpoint_dir}/{experiment_name}.pt."""
-        return run_configured_experiment(config_path, experiment_name)
+    def train(self, config_path=DEFAULT_CONFIG, experiment_name="transfer_learning", **overrides):
+        """Run the team's experiment; saves {checkpoint_dir}/{experiment_name}.pt.
+
+        Keyword overrides (epochs, batch_size, num_workers, ...) replace config values.
+        """
+        return run_configured_experiment(config_path, experiment_name, overrides)
 
     def load(self, path):
         path = Path(path)
