@@ -1,0 +1,334 @@
+% Architecture diagrams: ConvNeXt-T encoder and the colorization U-Net.
+% Slide style (16:9) to match the course lecture slides.
+% Build:  cd report/diagrams && latexmk -xelatex convnext_colorization.tex
+\documentclass{article}
+\usepackage[paperwidth=33.867cm,paperheight=19.05cm,margin=0cm]{geometry}
+\usepackage{lmodern}
+\usepackage{fontspec}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shadows,backgrounds,fit}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+
+% ---------------------------------------------------------------- fonts
+% Calibri ships inside Microsoft PowerPoint on macOS; fall back to
+% Helvetica Neue when it is not there.
+\newcommand\caldir{/Applications/Microsoft PowerPoint.app/Contents/Resources/DFonts/}
+\IfFileExists{"\caldir Calibri.ttf"}{%
+  \setmainfont{Calibri}[Path=\caldir, Extension=.ttf,
+    UprightFont=*, BoldFont=Calibrib, ItalicFont=Calibrii, BoldItalicFont=Calibriz]
+  \newfontfamily\lightfont{calibril}[Path=\caldir, Extension=.ttf]
+}{%
+  \setmainfont{Helvetica Neue}
+  \newfontfamily\lightfont{Helvetica Neue Light}
+}
+\newcommand\slidetitle[1]{\node[anchor=west, font=\lightfont\fontsize{40}{44}\selectfont]
+  at (3.2,17.15) {#1};}
+\newcommand\source[1]{\node[anchor=south west, font=\fontsize{13}{15}\selectfont] at (0.6,0.35) {#1};}
+\newcommand\pagenum[1]{\node[anchor=south east, text=black!55, font=\fontsize{12}{14}\selectfont]
+  at (33.2,0.35) {#1};}
+
+% ---------------------------------------------------------------- colors
+\definecolor{convF}{HTML}{FCE8CF} \definecolor{convD}{HTML}{E8A33D} \definecolor{convT}{HTML}{D68A1F}
+\definecolor{downF}{HTML}{C9D8F5} \definecolor{downD}{HTML}{4A72C9} \definecolor{downT}{HTML}{3E64B5}
+\definecolor{ioF}{HTML}{DCE6EA}   \definecolor{ioD}{HTML}{6E909B}   \definecolor{ioT}{HTML}{55747E}
+\definecolor{normF}{HTML}{F7D4D4} \definecolor{normD}{HTML}{D95C5C} \definecolor{normT}{HTML}{C04545}
+\definecolor{newF}{HTML}{D9EBD3}  \definecolor{newD}{HTML}{6AA84F}  \definecolor{newT}{HTML}{4E8A36}
+\definecolor{actF}{HTML}{E6DCF4}  \definecolor{actD}{HTML}{8E7CC3}  \definecolor{actT}{HTML}{6E5BAA}
+\definecolor{hl}{HTML}{E0301E}
+
+% ---------------------------------------------------------------- styles
+\tikzset{
+  box/.style={draw, line width=1.3pt, rounded corners=0.5pt, align=center,
+              minimum height=0.9cm, minimum width=4.2cm, inner sep=3pt,
+              font=\fontsize{16}{18}\selectfont},
+  conv/.style={box, fill=convF, draw=convD, text=convT},
+  down/.style={box, fill=downF, draw=downD, text=downT},
+  io/.style={box, fill=ioF, draw=ioD, text=ioT},
+  norm/.style={box, fill=normF, draw=normD, text=normT},
+  new/.style={box, fill=newF, draw=newD, text=newT},
+  act/.style={box, fill=actF, draw=actD, text=actT},
+  stack/.style={double copy shadow={shadow xshift=4pt, shadow yshift=4pt}},
+  arr/.style={-{Stealth[length=3.4mm,width=2.8mm]}, line width=1.5pt},
+  skip/.style={-{Stealth[length=3.4mm,width=2.8mm]}, line width=1.4pt, draw=black!45,
+               dash pattern=on 6pt off 4pt},
+  dim/.style={text=black!55, font=\fontsize{13}{15}\selectfont},
+  note/.style={align=left, anchor=north west, font=\fontsize{18}{23}\selectfont},
+  mini/.style={draw, line width=0.6pt, minimum width=1.4cm, minimum height=0.28cm, inner sep=0pt},
+}
+% small grey line inside a box (shapes / details)
+\newcommand\sub[1]{\\[-1pt]{\fontsize{12.5}{14}\selectfont\color{black!55}#1}}
+\newcommand\op[1]{\\[-1pt]{\fontsize{13}{15}\selectfont #1}}
+
+\begin{document}
+% ======================================================================
+% 1. ConvNeXt-T: overall architecture
+% ======================================================================
+\begin{tikzpicture}[x=1cm,y=1cm]
+\useasboundingbox (0,0) rectangle (33.8,19.0);
+\slidetitle{ConvNeXt-Tiny: Overall Architecture}
+
+\tikzset{every node/.append style={minimum height=1.55cm}}
+% ---- row 1
+\def\ya{13.3}
+\node[io]          (in)  at (3.4,\ya)  {Input image\sub{RGB, 448 px}};
+\node[conv]        (stem) at (8.7,\ya) {Stem\op{4$\times$4 conv, stride 4}\op{+ LayerNorm}};
+\node[conv,stack]  (s1)  at (14.0,\ya) {Stage 1\op{3 $\times$ ConvNeXt block}};
+\node[down]        (d1)  at (19.3,\ya) {Downsample\op{LN + 2$\times$2 conv, s2}};
+\node[conv,stack]  (s2)  at (24.6,\ya) {Stage 2\op{3 $\times$ ConvNeXt block}};
+\node[down]        (d2)  at (29.9,\ya) {Downsample\op{LN + 2$\times$2 conv, s2}};
+% ---- row 2
+\def\yb{8.5}
+\node[conv,stack]  (s3)  at (3.4,\yb)  {Stage 3\op{9 $\times$ ConvNeXt block}};
+\node[down]        (d3)  at (8.7,\yb)  {Downsample\op{LN + 2$\times$2 conv, s2}};
+\node[conv,stack]  (s4)  at (14.0,\yb) {Stage 4\op{3 $\times$ ConvNeXt block}};
+\node[down]        (gap) at (19.3,\yb) {Global average\\pooling};
+\node[norm]        (ln)  at (24.6,\yb) {LayerNorm};
+\node[new]         (fc)  at (29.9,\yb) {Linear\op{768 $\rightarrow$ 200}\op{+ softmax}};
+
+\foreach \a/\b in {in/stem, stem/s1, s1/d1, d1/s2, s2/d2, s3/d3, d3/s4, s4/gap, gap/ln, ln/fc}
+  \draw[arr] (\a) -- (\b);
+\draw[arr] (d2.south) -- ++(0,-1.25) -| (s3.north);
+
+% ---- tensor shapes (C x H x W) above each box
+\foreach \n/\t in {in/3 $\times$ 448 $\times$ 448, stem/96 $\times$ 112 $\times$ 112,
+                   s1/96 $\times$ 112 $\times$ 112, d1/192 $\times$ 56 $\times$ 56,
+                   s2/192 $\times$ 56 $\times$ 56, d2/384 $\times$ 28 $\times$ 28,
+                   s3/384 $\times$ 28 $\times$ 28, d3/768 $\times$ 14 $\times$ 14,
+                   s4/768 $\times$ 14 $\times$ 14, gap/768, ln/768, fc/200 classes}
+  \node[dim, anchor=south] at ([yshift=4pt]\n.north) {\t};
+
+% ---- head bracket
+\node[draw=hl, line width=1.3pt, dash pattern=on 6pt off 4pt, rounded corners=4pt,
+      fit=(gap)(ln)(fc), inner xsep=8pt, inner ysep=30pt, yshift=10pt] (head) {};
+\node[anchor=north, text=hl, font=\fontsize{15}{17}\selectfont]
+  at ([yshift=-3pt]head.south) {Classification head (dropped when reused as the encoder in Tasks 2.1, 2.2)};
+
+% ---- notes
+\node[note, font=\fontsize{16}{21}\selectfont] at (1.0,5.2) {\textbf{What changed vs.\ ResNet}\\[2pt]
+  \textbullet\ ``Patchify'' stem: one 4$\times$4, stride-4 conv\\
+  \textbullet\ Stage ratio 3\,:\,3\,:\,9\,:\,3, channels 96 $\rightarrow$ 768\\
+  \textbullet\ Separate downsampling layers between stages\\
+  \textbullet\ 7$\times$7 depthwise conv, inverted bottleneck, GELU, LN};
+\node[note, font=\fontsize{16}{21}\selectfont] at (17.6,5.2) {\textbf{Our model}\\[2pt]
+  \textbullet\ timm \texttt{convnext\_tiny.fb\_in22k\_ft\_in1k}, 28.0 M params\\
+  \textbullet\ Fine-tuned end to end on CUB at 448 px (AdamW)\\
+  \textbullet\ Test: 89.1\,\% top-1, 98.0\,\% top-5 (scratch CNN: 68.3\,\%)\\
+  \textbullet\ Checkpoint: \texttt{checkpoints/convnext\_tiny\_448.pt}};
+
+\source{Liu et al., ``A ConvNet for the 2020s'', CVPR 2022}
+\pagenum{1}
+\end{tikzpicture}
+\newpage
+
+% ======================================================================
+% 2. ConvNeXt block, stem and downsampling layer
+% ======================================================================
+\begin{tikzpicture}[x=1cm,y=1cm]
+\useasboundingbox (0,0) rectangle (33.8,19.0);
+\slidetitle{ConvNeXt: Block, Stem and Downsampling}
+
+\node[note, font=\fontsize{24}{31}\selectfont] at (1.0,15.0) {%
+  \textbf{ConvNeXt block}\\
+  Residual unit repeated\\
+  3 + 3 + 9 + 3 = 18 times\\[16pt]
+  Depthwise 7$\times$7 conv\\
+  mixes space; 1$\times$1 convs\\
+  mix channels\\[16pt]
+  Inverted bottleneck:\\
+  wide (4C) in the middle\\[16pt]
+  One norm and one\\
+  activation per block};
+
+% ---- the block, bottom-up
+\def\bx{14.6}
+\tikzset{box/.append style={minimum width=6.3cm, minimum height=0.85cm}}
+\node[io]   (bin)  at (\bx,1.8)  {Previous layer};
+\node[conv] (dw)   at (\bx,3.2)  {7$\times$7 depthwise conv};
+\node[norm] (bln)  at (\bx,4.55) {LayerNorm};
+\node[conv] (pw1)  at (\bx,5.9)  {1$\times$1 conv (Linear), C $\rightarrow$ 4C};
+\node[act]  (gelu) at (\bx,7.25) {GELU};
+\node[conv] (pw2)  at (\bx,8.6)  {1$\times$1 conv (Linear), 4C $\rightarrow$ C};
+\node[new]  (ls)   at (\bx,9.95) {Layer scale $\gamma$ (per channel)};
+\node[io]   (dp)   at (\bx,11.3) {Drop path (stochastic depth)};
+\node[circle, draw=ioD, fill=ioF, text=ioT, line width=1.3pt, inner sep=1pt,
+      minimum size=0.85cm, font=\fontsize{22}{22}\selectfont] (add) at (\bx,12.65) {+};
+\node[io]   (bout) at (\bx,14.0) {Next layer};
+\foreach \a/\b in {bin/dw, dw/bln, bln/pw1, pw1/gelu, gelu/pw2, pw2/ls, ls/dp, dp/add, add/bout}
+  \draw[arr] (\a) -- (\b);
+\draw[arr] (bin.west) -- ++(-0.85,0) |- node[pos=0.25, above, sloped, dim] {identity} (add.west);
+\foreach \n/\t in {bin/C $\times$ H $\times$ W, dw/C $\times$ H $\times$ W,
+                   pw1/4C $\times$ H $\times$ W, pw2/C $\times$ H $\times$ W}
+  \node[dim, anchor=west] at ([xshift=6pt]\n.east) {\t};
+
+% ---- mini network with the block highlighted
+\def\mx{22.0}
+\foreach [count=\k from 0] \c in {io,conv,conv,conv,conv,down,conv,conv,conv,down,
+    conv,conv,conv,conv,conv,conv,conv,conv,conv,down,conv,conv,conv,down,norm,new}{
+  \node[mini, fill=\c F, draw=\c D] (m\k) at (\mx,1.6+0.5*\k) {};
+  \ifnum\k>0 \pgfmathtruncatemacro\p{\k-1}\draw[line width=0.5pt] (m\p) -- (m\k);\fi
+}
+\node[draw=hl, line width=1.6pt, fit=(m17), inner sep=3pt] (hlb) {};
+\draw[-{Stealth[length=3.4mm]}, line width=1.6pt, hl] (hlb.west) -- (18.0,11.0);
+\node[dim, anchor=south] at (m25.north) {ConvNeXt-T};
+
+% ---- stem and downsampling layer
+\def\sx{28.4}
+\tikzset{box/.append style={minimum width=6.4cm}}
+\node[font=\bfseries\fontsize{18}{20}\selectfont] at (\sx,14.9) {Stem (``patchify'')};
+\node[dim] at (\sx,14.25) {3 $\times$ 448 $\times$ 448 $\rightarrow$ 96 $\times$ 112 $\times$ 112};
+\node[io]   (sin) at (\sx,9.9)  {Input image};
+\node[conv] (sc)  at (\sx,11.3) {4$\times$4 conv, stride 4, 3 $\rightarrow$ 96};
+\node[norm] (sln) at (\sx,12.7) {LayerNorm};
+\draw[arr] (sin) -- (sc); \draw[arr] (sc) -- (sln);
+
+\node[font=\bfseries\fontsize{18}{20}\selectfont] at (\sx,7.3) {Downsampling layer};
+\node[dim] at (\sx,6.65) {between stages: C $\times$ H $\times$ W $\rightarrow$ 2C $\times$ H/2 $\times$ W/2};
+\node[io]   (din) at (\sx,2.3) {Stage output};
+\node[norm] (dln) at (\sx,3.7) {LayerNorm};
+\node[down] (dc)  at (\sx,5.1) {2$\times$2 conv, stride 2, C $\rightarrow$ 2C};
+\draw[arr] (din) -- (dln); \draw[arr] (dln) -- (dc);
+
+\source{Liu et al., ``A ConvNet for the 2020s'', CVPR 2022}
+\pagenum{2}
+\end{tikzpicture}
+\newpage
+
+% ======================================================================
+% 3. Colorization U-Net
+% ======================================================================
+\begin{tikzpicture}[x=1cm,y=1cm]
+\useasboundingbox (0,0) rectangle (33.8,19.0);
+\slidetitle{Colorization: U-Net with the ConvNeXt Encoder}
+
+\tikzset{box/.append style={minimum width=4.6cm, minimum height=1.55cm}}
+% resolution rows
+\def\ra{14.7} \def\rb{12.4} \def\rc{10.1} \def\rd{7.8} \def\re{5.5} \def\rf{3.2}
+\foreach \y/\t in {\ra/256, \rb/128, \rc/64, \rd/32, \re/16, \rf/8}
+  \node[dim, anchor=east, text=black!35] at (0.95,\y) {\t};
+\node[dim, anchor=south, text=black!35, align=center] at (0.6,15.6) {H, W};
+
+% ---- input and encoder
+\node[io, minimum width=3.6cm]   (inL)  at (3.0,\ra) {Grayscale L\sub{1 $\times$ 256 $\times$ 256}};
+\node[io, minimum width=3.6cm]   (rep)  at (3.0,\rb) {Repeat $\times$3\op{+ ImageNet norm}};
+\node[conv, minimum width=3.6cm] (stem) at (3.0,\rc) {Stem\sub{96 $\times$ 64 $\times$ 64}};
+\node[conv,stack] (st1) at (8.7,\rc) {Stage 1 (3 blocks)\sub{96 $\times$ 64 $\times$ 64}};
+\node[conv,stack] (st2) at (8.7,\rd) {Down + Stage 2 (3 blocks)\sub{192 $\times$ 32 $\times$ 32}};
+\node[conv,stack] (st3) at (8.7,\re) {Down + Stage 3 (9 blocks)\sub{384 $\times$ 16 $\times$ 16}};
+\node[conv,stack, minimum width=5.4cm] (st4) at (15.1,\rf) {Down + Stage 4 (3 blocks)\sub{bottleneck: 768 $\times$ 8 $\times$ 8}};
+
+% ---- full-resolution L branch (new)
+\node[new] (lb1) at (14.1,\ra) {3$\times$3 conv, BN, ReLU\sub{32 $\times$ 256 $\times$ 256}};
+\node[new] (lb2) at (14.1,\rb) {3$\times$3 conv s2, BN, ReLU\sub{64 $\times$ 128 $\times$ 128}};
+
+% ---- decoder (new)
+\node[new] (up1) at (21.6,\re) {Up block 1\sub{384 $\times$ 16 $\times$ 16}};
+\node[new] (up2) at (21.6,\rd) {Up block 2\sub{192 $\times$ 32 $\times$ 32}};
+\node[new] (up3) at (21.6,\rc) {Up block 3\sub{96 $\times$ 64 $\times$ 64}};
+\node[new] (up4) at (21.6,\rb) {Up block 4\sub{64 $\times$ 128 $\times$ 128}};
+\node[new] (up5) at (21.6,\ra) {Up block 5\sub{32 $\times$ 256 $\times$ 256}};
+
+% ---- output head
+\node[new]  (hd)  at (29.0,\ra) {1$\times$1 conv $\rightarrow$ 2, tanh\sub{ab: 2 $\times$ 256 $\times$ 256}};
+\node[io]   (cat) at (29.0,\rb) {Concat input L + ab\sub{Lab: 3 $\times$ 256 $\times$ 256}};
+\node[io]   (rgb) at (29.0,\rc) {Lab $\rightarrow$ RGB\sub{colorized image}};
+\node[norm] (loss) at (29.0,\re) {L1 loss on ab\sub{vs.\ true ab (training only)}};
+
+% ---- main flow
+\draw[arr] (inL) -- (rep);  \draw[arr] (rep) -- (stem); \draw[arr] (stem) -- (st1);
+\draw[arr] (st1) -- (st2);  \draw[arr] (st2) -- (st3);
+\draw[arr] (st3.south) |- (st4.west);
+\draw[arr] (st4.east) -| (up1.south);
+\draw[arr] (up1) -- (up2); \draw[arr] (up2) -- (up3); \draw[arr] (up3) -- (up4); \draw[arr] (up4) -- (up5);
+\draw[arr] (inL) -- (lb1); \draw[arr] (lb1) -- (lb2);
+\draw[arr] (up5) -- (hd); \draw[arr] (hd) -- (cat); \draw[arr] (cat) -- (rgb);
+\draw[skip] (hd.east) -- ++(0.9,0) |- (loss.east);
+
+% ---- skip connections
+\draw[skip] (st3) -- (up1);
+\draw[skip] (st2) -- node[above, dim] {skip: copy \& concat} (up2);
+\draw[skip] (st1) -- (up3);
+\draw[skip] (lb2) -- (up4);
+\draw[skip] (lb1) -- (up5);
+
+% ---- legend
+\begin{scope}[every node/.style={font=\fontsize{14}{16}\selectfont}]
+\foreach \c/\t/\x in {conv/ConvNeXt-T layers (from our CUB checkpoint)/1.0,
+                      new/New layers (trained here)/12.8,
+                      io/Tensors and fixed operations/20.6,
+                      norm/Loss/29.0}{
+  \node[draw=\c D, fill=\c F, line width=1pt, minimum width=0.7cm, minimum height=0.42cm,
+        anchor=west] (lg) at (\x,1.4) {};
+  \node[anchor=west] at ([xshift=4pt]lg.east) {\t};
+}
+\end{scope}
+
+\source{Ronneberger et al., ``U-Net'', MICCAI 2015; \ Zhang et al., ``Colorful Image Colorization'', ECCV 2016}
+\pagenum{3}
+\end{tikzpicture}
+\newpage
+
+% ======================================================================
+% 4. Data pipeline, up block, training
+% ======================================================================
+\begin{tikzpicture}[x=1cm,y=1cm]
+\useasboundingbox (0,0) rectangle (33.8,19.0);
+\slidetitle{Colorization: Data, Up Block and Training}
+
+% ---- data pipeline (left)
+\node[note] at (1.0,15.0) {%
+  \textbf{Building the pairs}\\
+  Each image gives its own pair:\\
+  grayscale input, colour target.\\[6pt]
+  No ColorJitter: it would change\\
+  the target colours. The 8 grayscale\\
+  CUB images are left out.};
+\tikzset{box/.append style={minimum width=6.6cm, minimum height=1.1cm}}
+\node[io]   (img) at (5.3,2.2) {CUB image (RGB)};
+\node[down] (aug) at (5.3,3.9) {RandomResizedCrop 256, h-flip};
+\node[conv] (lab) at (5.3,5.6) {RGB $\rightarrow$ Lab};
+\node[io, minimum width=4.1cm] (Lc)  at (3.1,8.0) {L $\in$ [0, 100]\sub{$\div$100 $\rightarrow$ input}};
+\node[io, minimum width=4.1cm] (abc) at (7.6,8.0) {ab $\in$ [$-$110, 110]\sub{$\div$110 $\rightarrow$ target}};
+\draw[arr] (img) -- (aug); \draw[arr] (aug) -- (lab);
+\draw[arr] (lab.north) ++(-0.6,0) -- (Lc.south);
+\draw[arr] (lab.north) ++(0.6,0) -- (abc.south);
+
+% ---- up block (middle)
+\tikzset{box/.append style={minimum width=5.4cm, minimum height=0.85cm}}
+\node[io, minimum width=4.2cm, minimum height=1.25cm] (din)  at (14.6,2.2) {Decoder features\sub{C$_\mathrm{in}$ $\times$ h $\times$ w}};
+\node[io, minimum width=4.2cm, minimum height=1.25cm] (sk)   at (19.4,2.2) {Encoder skip\sub{C$_\mathrm{skip}$ $\times$ 2h $\times$ 2w}};
+\node[down, minimum width=4.6cm] (upb) at (14.6,4.0) {Bilinear upsample $\times$2};
+\node[io, minimum width=9.0cm]   (cc)  at (17.0,5.6) {Concatenate along channels};
+\node[new]  (c1) at (17.0,7.05)  {3$\times$3 conv, C$_\mathrm{out}$};
+\node[norm] (b1) at (17.0,8.35)  {BatchNorm};
+\node[act]  (r1) at (17.0,9.65)  {ReLU};
+\node[new]  (c2) at (17.0,10.95) {3$\times$3 conv, C$_\mathrm{out}$};
+\node[norm] (b2) at (17.0,12.25) {BatchNorm};
+\node[act]  (r2) at (17.0,13.55) {ReLU};
+\node[io]   (uo) at (17.0,14.85) {C$_\mathrm{out}$ $\times$ 2h $\times$ 2w};
+\draw[arr] (din) -- (upb); \draw[arr] (upb) -- (upb|-cc.south);
+\draw[arr] (sk) -- (sk|-cc.south);
+\foreach \a/\b in {cc/c1, c1/b1, b1/r1, r1/c2, c2/b2, b2/r2, r2/uo} \draw[arr] (\a) -- (\b);
+
+% ---- channels and training (right)
+\node[note, font=\fontsize{17}{22}\selectfont] at (23.4,15.3) {%
+  \textbf{Up blocks} \ (C$_\mathrm{in}$ + C$_\mathrm{skip}$ $\rightarrow$ C$_\mathrm{out}$)\\
+  1: \ 768 + 384 $\rightarrow$ 384 \quad @ 16\\
+  2: \ 384 + 192 $\rightarrow$ 192 \quad @ 32\\
+  3: \ 192 + \phantom{0}96 $\rightarrow$ \phantom{0}96 \quad @ 64\\
+  4: \ \phantom{0}96 + \phantom{0}64 $\rightarrow$ \phantom{0}64 \quad @ 128\\
+  5: \ \phantom{0}64 + \phantom{0}32 $\rightarrow$ \phantom{0}32 \quad @ 256\\[10pt]
+  \textbf{Training}\\
+  \textbullet\ L1 loss on ab (MSE gives dull,\\
+  \phantom{\textbullet\ }brownish colours)\\
+  \textbullet\ Phase 1: encoder frozen,\\
+  \phantom{\textbullet\ }train decoder only\\
+  \textbullet\ Phase 2: all layers, lr 1e-5\\
+  \phantom{\textbullet\ }encoder / 1e-4 decoder\\[10pt]
+  \textbf{Metrics:} PSNR, MAE, SSIM};
+
+\source{Ronneberger et al., ``U-Net'', MICCAI 2015; \ Zhang et al., ``Colorful Image Colorization'', ECCV 2016}
+\pagenum{4}
+\end{tikzpicture}
+\end{document}
