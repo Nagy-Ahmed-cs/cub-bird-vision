@@ -15,6 +15,7 @@ huggingface_hub
 # Image Processing
 Pillow
 opencv-python
+scikit-image
 
 # Data Processing
 numpy

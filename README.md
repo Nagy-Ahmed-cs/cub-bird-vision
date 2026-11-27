@@ -130,6 +130,13 @@ python -m src.cli gradcam --model convnext --image path/to/bird.jpg
 
 # Plot training curves from a CSV log
 python -m src.cli plot --csv checkpoints/convnext_tiny_448.csv
+
+# Colorization (Task 2.1): U-Net whose encoder is the trained ConvNeXt
+# (needs checkpoints/convnext_tiny_448.pt; saves checkpoints/colorization_unet.pt + .csv log)
+python -m src.cli train --task colorization --epochs 20 --freeze-epochs 3
+python -m src.cli evaluate --task colorization --split test          # L1, PSNR, MAE
+python -m src.cli predict --task colorization --image path/to/bird.jpg   # -> outputs/colorization/
+python -m src.cli predict-random --task colorization --count 6           # gray | colorized | truth grid
 ```
 
 `--model` is `scratch`, `convnext` or `resnet18`. `--weights` overrides the

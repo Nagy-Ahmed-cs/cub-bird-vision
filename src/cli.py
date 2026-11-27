@@ -19,6 +19,12 @@
 
     # Training curves from a CSV log
     python -m src.cli plot --csv checkpoints/convnext_tiny_448.csv
+
+    # Colorization (Task 2.1): U-Net with the ConvNeXt classifier as its encoder
+    python -m src.cli train          --task colorization --epochs 20
+    python -m src.cli evaluate       --task colorization --split test
+    python -m src.cli predict        --task colorization --image path/to/bird.jpg
+    python -m src.cli predict-random --task colorization --count 6
 """
 
 import argparse
@@ -33,6 +39,14 @@ DEFAULT_WEIGHTS = {
     "convnext": ["checkpoints/convnext_tiny_448.pt"],
     "resnet18": ["checkpoints/transfer_learning.pt"],
 }
+
+
+COLORIZATION_WEIGHTS = REPO_ROOT / "checkpoints" / "colorization_unet.pt"
+
+
+def require_model(args):
+    if args.model is None:
+        raise SystemExit("error: --model is required for --task classification")
 
 
 def default_weights(model):
@@ -59,6 +73,9 @@ def load_classifier(model, weights=None, device=None):
 # ---------------------------------------------------------------- commands
 
 def cmd_train(args):
+    if args.task == "colorization":
+        return train_colorization(args)
+    require_model(args)
     if args.model == "scratch":
         from src.classifiers.scratch import ScratchCUBClassifier
         from src.training.scratch import scratch_train as s
@@ -143,6 +160,9 @@ def cmd_search(args):
 
 
 def cmd_evaluate(args):
+    if args.task == "colorization":
+        return evaluate_colorization(args)
+    require_model(args)
     from src.evaluation.metrics import format_report
 
     clf = load_classifier(args.model, args.weights, args.device)
@@ -152,6 +172,9 @@ def cmd_evaluate(args):
 
 
 def cmd_predict(args):
+    if args.task == "colorization":
+        return predict_colorization(args)
+    require_model(args)
     clf = load_classifier(args.model, args.weights, args.device)
     for path, guesses in zip(args.image, clf.predict(args.image, top_k=args.top_k)):
         print(f"\n{path}")
@@ -164,6 +187,9 @@ def cmd_predict_random(args):
 
     from src.data.cub_data import get_datasets
 
+    if args.task == "colorization":
+        return predict_random_colorization(args)
+    require_model(args)
     clf = load_classifier(args.model, args.weights, args.device)
     dataset = get_datasets()[args.split]
     rng = random.Random(args.seed)
@@ -193,6 +219,7 @@ def cmd_predict_random(args):
 
 
 def cmd_gradcam(args):
+    require_model(args)
     from src.visualization.gradcam import GradCAM, denormalize, save_overlay
 
     clf = load_classifier(args.model, args.weights, args.device)
@@ -209,6 +236,76 @@ def cmd_gradcam(args):
     cam.remove()
 
 
+# ---------------------------------------------------------------- colorization
+
+def train_colorization(args):
+    from src.training.colorization import colorization_train as c
+
+    c.train(
+        epochs=args.epochs or c.EPOCHS,
+        freeze_epochs=c.FREEZE_EPOCHS if args.freeze_epochs is None else args.freeze_epochs,
+        batch_size=args.batch_size or c.BATCH_SIZE,
+        img_size=args.img_size or c.IMG_SIZE,
+        num_workers=c.NUM_WORKERS if args.num_workers is None else args.num_workers,
+        encoder_weights=args.encoder_weights or c.ENCODER_WEIGHTS,
+        out_path=args.out or c.OUT_PATH,
+        device=args.device,
+    )
+
+
+def load_colorizer(args):
+    from src.inference.colorize import load_colorizer as load
+    from src.training.colorization.colorization_train import get_device
+
+    weights = args.weights or COLORIZATION_WEIGHTS
+    device = args.device or get_device()
+    model, img_size = load(weights, device)
+    print(f"Using {device} | colorization U-Net | weights: {weights}")
+    return model, img_size
+
+
+def evaluate_colorization(args):
+    from torch.utils.data import DataLoader
+
+    from src.data.colorization_data import get_colorization_datasets
+    from src.evaluation.colorization_metrics import evaluate_colorization as evaluate
+
+    model, img_size = load_colorizer(args)
+    dataset = get_colorization_datasets(img_size)[args.split]
+    results = evaluate(model, DataLoader(dataset, batch_size=32, num_workers=2),
+                       next(model.parameters()).device)
+    print(f"{args.split} ({len(dataset)} images): L1 {results['l1']:.4f} | "
+          f"PSNR {results['psnr']:.2f} dB | MAE {results['mae']:.2f} (0-255)")
+
+
+def predict_colorization(args):
+    from src.inference.colorize import colorize
+    from src.visualization.colorization import save_colorization_grid
+
+    model, img_size = load_colorizer(args)
+    for path in args.image:
+        out = Path(args.out_dir) / f"{Path(path).stem}_colorized.png"
+        save_colorization_grid([colorize(model, path, img_size)], out,
+                               titles=("Grayscale input", "Colorized", "Original"))
+        print(f"{path} -> {out}")
+
+
+def predict_random_colorization(args):
+    import random
+
+    from src.data.cub_data import get_datasets
+    from src.inference.colorize import colorize
+    from src.visualization.colorization import save_colorization_grid
+
+    model, img_size = load_colorizer(args)
+    dataset = get_datasets(fix_grayscale=False)[args.split]
+    indices = random.Random(args.seed).sample(range(len(dataset)), args.count)
+    rows = [colorize(model, dataset[i]["image"], img_size) for i in indices]
+    out = Path(args.save_dir or "outputs/colorization") / f"{args.split}_random.png"
+    save_colorization_grid(rows, out)
+    print(f"{args.split} images {indices} -> {out}")
+
+
 def cmd_plot(args):
     from src.visualization.plots import plot_history
 
@@ -223,8 +320,9 @@ def build_parser():
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add_model(p):
-        p.add_argument("--task", choices=("classification",), default="classification")
-        p.add_argument("--model", choices=MODELS, required=True)
+        p.add_argument("--task", choices=("classification", "colorization"),
+                       default="classification")
+        p.add_argument("--model", choices=MODELS, help="required for classification")
         p.add_argument("--device", help="cuda, mps or cpu (default: the model's choice)")
 
     p = sub.add_parser("train", help="train a model")
@@ -245,6 +343,9 @@ def build_parser():
     g = p.add_argument_group("resnet18")
     g.add_argument("--config", default="configs/transfer_learning.json")
     g.add_argument("--name", default="transfer_learning", help="experiment name")
+    g = p.add_argument_group("colorization (also --epochs, --batch-size, --img-size, --out)")
+    g.add_argument("--freeze-epochs", type=int, help="epochs with the encoder frozen")
+    g.add_argument("--encoder-weights", help="ConvNeXt classifier checkpoint for the encoder")
     p.set_defaults(func=cmd_train)
 
     p = sub.add_parser("search", help="grid or random hyperparameter search")
@@ -281,6 +382,7 @@ def build_parser():
     p.add_argument("--weights", help="checkpoint (default: the model's)")
     p.add_argument("--image", nargs="+", required=True)
     p.add_argument("--top-k", type=int, default=3)
+    p.add_argument("--out-dir", default="outputs/colorization", help="colorization figures")
     p.set_defaults(func=cmd_predict)
 
     p = sub.add_parser("predict-random",
