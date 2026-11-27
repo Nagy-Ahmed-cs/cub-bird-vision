@@ -1,4 +1,4 @@
-"""Figure: grayscale input | colorized | ground truth, one row per image."""
+"""Figure: one row per image, one column per version (e.g. gray | colorized | truth)."""
 
 from pathlib import Path
 
@@ -9,8 +9,9 @@ import matplotlib.pyplot as plt
 
 
 def save_colorization_grid(rows, path, titles=("Grayscale input", "Colorized", "Ground truth")):
-    """rows: list of (gray, colorized, original) RGB numpy images."""
-    fig, axes = plt.subplots(len(rows), 3, figsize=(9, 3 * len(rows)), squeeze=False)
+    """rows: list of tuples of RGB numpy images, one image per title."""
+    cols = len(titles)
+    fig, axes = plt.subplots(len(rows), cols, figsize=(3 * cols, 3 * len(rows)), squeeze=False)
     for r, images in enumerate(rows):
         for c, image in enumerate(images):
             axes[r, c].imshow(image.clip(0, 1))

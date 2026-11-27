@@ -22,6 +22,7 @@
 
     # Colorization (Task 2.1): U-Net with the ConvNeXt classifier as its encoder
     python -m src.cli train          --task colorization --epochs 20
+    python -m src.cli train          --task colorization --epochs 20 --loss gan
     python -m src.cli evaluate       --task colorization --split test
     python -m src.cli predict        --task colorization --image path/to/bird.jpg
     python -m src.cli predict-random --task colorization --count 6
@@ -242,13 +243,15 @@ def train_colorization(args):
     from src.training.colorization import colorization_train as c
 
     c.train(
+        loss=args.loss,
         epochs=args.epochs or c.EPOCHS,
         freeze_epochs=c.FREEZE_EPOCHS if args.freeze_epochs is None else args.freeze_epochs,
         batch_size=args.batch_size or c.BATCH_SIZE,
         img_size=args.img_size or c.IMG_SIZE,
         num_workers=c.NUM_WORKERS if args.num_workers is None else args.num_workers,
         encoder_weights=args.encoder_weights or c.ENCODER_WEIGHTS,
-        out_path=args.out or c.OUT_PATH,
+        gan_weight=c.GAN_WEIGHT if args.gan_weight is None else args.gan_weight,
+        out_path=args.out,   # default: checkpoints/colorization_unet[_gan].pt
         device=args.device,
     )
 
@@ -346,6 +349,9 @@ def build_parser():
     g = p.add_argument_group("colorization (also --epochs, --batch-size, --img-size, --out)")
     g.add_argument("--freeze-epochs", type=int, help="epochs with the encoder frozen")
     g.add_argument("--encoder-weights", help="ConvNeXt classifier checkpoint for the encoder")
+    g.add_argument("--loss", choices=("l1", "gan"), default="l1",
+                   help="l1, or gan = L1 + PatchGAN adversarial loss (Pix2Pix)")
+    g.add_argument("--gan-weight", type=float, help="weight of the adversarial loss (default 0.01)")
     p.set_defaults(func=cmd_train)
 
     p = sub.add_parser("search", help="grid or random hyperparameter search")
