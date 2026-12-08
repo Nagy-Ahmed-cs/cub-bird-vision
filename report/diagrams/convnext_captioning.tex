@@ -1,0 +1,288 @@
+% Architecture diagrams: frozen ConvNeXt-T encoder + Transformer caption decoder (Task 2.2).
+% Slide style (16:9) to match the course lecture slides.
+% Build:  cd report/diagrams && latexmk -xelatex convnext_captioning.tex
+\documentclass{article}
+\usepackage[paperwidth=33.867cm,paperheight=19.05cm,margin=0cm]{geometry}
+\usepackage{lmodern}
+\usepackage{fontspec}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shadows,backgrounds,fit}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+
+% ---------------------------------------------------------------- fonts
+% Calibri ships inside Microsoft PowerPoint on macOS; fall back to
+% Helvetica Neue when it is not there.
+\newcommand\caldir{/Applications/Microsoft PowerPoint.app/Contents/Resources/DFonts/}
+\IfFileExists{"\caldir Calibri.ttf"}{%
+  \setmainfont{Calibri}[Path=\caldir, Extension=.ttf,
+    UprightFont=*, BoldFont=Calibrib, ItalicFont=Calibrii, BoldItalicFont=Calibriz]
+  \newfontfamily\lightfont{calibril}[Path=\caldir, Extension=.ttf]
+}{%
+  \setmainfont{Helvetica Neue}
+  \newfontfamily\lightfont{Helvetica Neue Light}
+}
+\newcommand\slidetitle[1]{\node[anchor=west, font=\lightfont\fontsize{40}{44}\selectfont]
+  at (3.2,17.15) {#1};}
+\newcommand\source[1]{\node[anchor=south west, font=\fontsize{13}{15}\selectfont] at (0.6,0.35) {#1};}
+\newcommand\pagenum[1]{\node[anchor=south east, text=black!55, font=\fontsize{12}{14}\selectfont]
+  at (33.2,0.35) {#1};}
+
+% ---------------------------------------------------------------- colors
+\definecolor{convF}{HTML}{FCE8CF} \definecolor{convD}{HTML}{E8A33D} \definecolor{convT}{HTML}{D68A1F}
+\definecolor{downF}{HTML}{C9D8F5} \definecolor{downD}{HTML}{4A72C9} \definecolor{downT}{HTML}{3E64B5}
+\definecolor{ioF}{HTML}{DCE6EA}   \definecolor{ioD}{HTML}{6E909B}   \definecolor{ioT}{HTML}{55747E}
+\definecolor{normF}{HTML}{F7D4D4} \definecolor{normD}{HTML}{D95C5C} \definecolor{normT}{HTML}{C04545}
+\definecolor{newF}{HTML}{D9EBD3}  \definecolor{newD}{HTML}{6AA84F}  \definecolor{newT}{HTML}{4E8A36}
+\definecolor{actF}{HTML}{E6DCF4}  \definecolor{actD}{HTML}{8E7CC3}  \definecolor{actT}{HTML}{6E5BAA}
+\definecolor{hl}{HTML}{E0301E}
+
+% ---------------------------------------------------------------- styles
+\tikzset{
+  box/.style={draw, line width=1.3pt, rounded corners=0.5pt, align=center,
+              minimum height=0.9cm, minimum width=4.2cm, inner sep=3pt,
+              font=\fontsize{16}{18}\selectfont},
+  conv/.style={box, fill=convF, draw=convD, text=convT},
+  down/.style={box, fill=downF, draw=downD, text=downT},
+  io/.style={box, fill=ioF, draw=ioD, text=ioT},
+  norm/.style={box, fill=normF, draw=normD, text=normT},
+  new/.style={box, fill=newF, draw=newD, text=newT},
+  act/.style={box, fill=actF, draw=actD, text=actT},
+  stack/.style={double copy shadow={shadow xshift=4pt, shadow yshift=4pt}},
+  arr/.style={-{Stealth[length=3.4mm,width=2.8mm]}, line width=1.5pt},
+  skip/.style={-{Stealth[length=3.4mm,width=2.8mm]}, line width=1.4pt, draw=black!45,
+               dash pattern=on 6pt off 4pt},
+  dim/.style={text=black!55, font=\fontsize{13}{15}\selectfont},
+  note/.style={align=left, anchor=north west, font=\fontsize{18}{23}\selectfont},
+  mini/.style={draw, line width=0.6pt, minimum width=1.4cm, minimum height=0.28cm, inner sep=0pt},
+}
+% small grey line inside a box (shapes / details)
+\newcommand\sub[1]{\\[-1pt]{\fontsize{12.5}{14}\selectfont\color{black!55}#1}}
+\newcommand\op[1]{\\[-1pt]{\fontsize{13}{15}\selectfont #1}}
+\newcommand\tok[1]{$\langle$#1$\rangle$}
+
+\begin{document}
+% ======================================================================
+% 1. Connecting the frozen ConvNeXt to the Transformer decoder
+% ======================================================================
+\begin{tikzpicture}[x=1cm,y=1cm]
+\useasboundingbox (0,0) rectangle (33.8,19.0);
+\slidetitle{Captioning: ConvNeXt + Transformer}
+
+\tikzset{every node/.append style={minimum height=1.55cm}}
+% ---- row 1: image -> visual tokens (the "memory")
+\def\ya{13.4}
+\node[io]          (in)   at (3.4,\ya)  {Input image\sub{RGB, 448 px}};
+\node[conv,stack]  (enc)  at (8.7,\ya)  {ConvNeXt-T\op{stem + stages 1--4}\op{(no pooling, no head)}};
+\node[io]          (fmap) at (14.0,\ya) {Stage-4\\feature map};
+\node[io]          (flat) at (19.3,\ya) {Flatten the grid\op{14$\times$14 $\rightarrow$ 196 tokens}};
+\node[new]         (proj) at (24.6,\ya) {Linear 768 $\rightarrow$ 512\op{+ LayerNorm}};
+\node[new]         (pos)  at (29.9,\ya) {+ 2D position\op{embedding (learned)}};
+
+% ---- row 2: caption so far -> next-word probabilities
+\def\yb{7.6}
+\node[io]          (cap)  at (3.4,\yb)  {Caption so far\sub{\tok{bos} a small bird \dots}};
+\node[new]         (emb)  at (8.7,\yb)  {Word embedding\op{+ 1D position}};
+\node[new,stack]   (dec)  at (14.0,\yb) {Transformer\\decoder\op{N = 4 layers}};
+\node[norm]        (ln)   at (19.3,\yb) {LayerNorm};
+\node[new]         (fc)   at (24.6,\yb) {Linear 512 $\rightarrow$ $|V|$\op{(tied to embedding)}};
+\node[act]         (out)  at (29.9,\yb) {Softmax\op{p(next word)}};
+
+\foreach \a/\b in {in/enc, enc/fmap, fmap/flat, flat/proj, proj/pos,
+                   cap/emb, emb/dec, dec/ln, ln/fc, fc/out}
+  \draw[arr] (\a) -- (\b);
+\draw[arr] (pos.south) -- ++(0,-2.55) -| (dec.north)
+  node[pos=0.25, above, font=\fontsize{15}{17}\selectfont] {memory: keys and values of every cross-attention layer};
+
+% ---- tensor shapes above each box
+\foreach \n/\t in {in/3 $\times$ 448 $\times$ 448, fmap/768 $\times$ 14 $\times$ 14,
+                   flat/196 $\times$ 768, proj/196 $\times$ 512, pos/memory: 196 $\times$ 512,
+                   cap/T tokens, emb/T $\times$ 512, dec/T $\times$ 512, ln/T $\times$ 512,
+                   fc/T $\times$ $|V|$, out/T $\times$ $|V|$}
+  \node[dim, anchor=south] at ([yshift=4pt]\n.north) {\t};
+
+% ---- brackets
+\node[draw=black!45, line width=1.3pt, dash pattern=on 6pt off 4pt, rounded corners=4pt,
+      fit=(in)(enc)(fmap), inner xsep=8pt, inner ysep=26pt, yshift=6pt] (frz) {};
+\node[anchor=south, text=black!60, font=\fontsize{15}{17}\selectfont]
+  at (frz.north) {Frozen encoder: our CUB checkpoint (Task 1.2), no gradients};
+\node[draw=newD, line width=1.3pt, dash pattern=on 6pt off 4pt, rounded corners=4pt,
+      fit=(flat)(proj)(pos), inner xsep=8pt, inner ysep=26pt, yshift=6pt] (brg) {};
+\node[anchor=south, text=newT, font=\fontsize{15}{17}\selectfont]
+  at (brg.north) {Bridge: maps the CNN latent space into the decoder (trained)};
+
+% ---- notes
+\node[note, font=\fontsize{16}{21}\selectfont] at (1.0,5.55) {\textbf{How the two halves connect}\\[2pt]
+  \textbullet\ Drop pooling + classifier; keep the 14$\times$14 grid of stage 4\\
+  \textbullet\ Each grid cell is one ``visual token'' (196 per image)\\
+  \textbullet\ Linear + LN map 768-d features to the decoder width d = 512\\
+  \textbullet\ Every word attends to all 196 tokens (cross-attention)};
+\node[note, font=\fontsize{16}{21}\selectfont] at (17.6,5.55) {\textbf{Our setup (planned)}\\[2pt]
+  \textbullet\ Encoder frozen, as Task 2.2 asks: features can be cached once\\
+  \textbullet\ Decoder: d = 512, 8 heads, FFN 2048, dropout 0.1, pre-LN\\
+  \textbullet\ Word vocabulary $V$ from the cleaned train captions (Task 1.1)\\
+  \textbullet\ Only the bridge and the decoder are trained};
+
+\source{Vaswani et al., ``Attention Is All You Need'', NeurIPS 2017; \ Xu et al., ``Show, Attend and Tell'', ICML 2015}
+\pagenum{1}
+\end{tikzpicture}
+\newpage
+
+% ======================================================================
+% 2. Transformer decoder layer and attention
+% ======================================================================
+\begin{tikzpicture}[x=1cm,y=1cm]
+\useasboundingbox (0,0) rectangle (33.8,19.0);
+\slidetitle{Transformer Decoder: Layer and Attention}
+
+\node[note, font=\fontsize{19}{24}\selectfont] at (1.0,15.2) {%
+  \textbf{Decoder layer}\\
+  Pre-LN residual unit,\\
+  stacked N = 4 times\\
+  (d = 512, h = 8, FFN 2048)\\[12pt]
+  \textbf{Masked self-attention}\\
+  each word sees only the\\
+  words before it\\[12pt]
+  \textbf{Cross-attention}\\
+  each word looks at the\\
+  196 image tokens\\[12pt]
+  \textbf{Feed-forward}\\
+  the same MLP applied to\\
+  every position};
+
+% ---- the layer, bottom-up
+\def\bx{14.4}
+\tikzset{box/.append style={minimum width=7.0cm, minimum height=0.85cm}}
+\node[io]   (bin)  at (\bx,2.5)   {Word embeddings + position\sub{T $\times$ 512}};
+\node[norm] (ln1)  at (\bx,3.95)  {LayerNorm};
+\node[down] (msa)  at (\bx,5.15)  {Masked multi-head self-attention};
+\node[circle, draw=ioD, fill=ioF, text=ioT, line width=1.3pt, inner sep=1pt,
+      minimum size=0.75cm, font=\fontsize{20}{20}\selectfont] (a1) at (\bx,6.3) {+};
+\node[norm] (ln2)  at (\bx,7.45)  {LayerNorm};
+\node[down] (ca)   at (\bx,8.75)  {Multi-head cross-attention\op{Q: words \quad K, V: image}};
+\node[circle, draw=ioD, fill=ioF, text=ioT, line width=1.3pt, inner sep=1pt,
+      minimum size=0.75cm, font=\fontsize{20}{20}\selectfont] (a2) at (\bx,10.05) {+};
+\node[norm] (ln3)  at (\bx,11.2)  {LayerNorm};
+\node[act]  (ffn)  at (\bx,12.5)  {Feed-forward\op{512 $\rightarrow$ 2048 $\rightarrow$ 512, GELU}};
+\node[circle, draw=ioD, fill=ioF, text=ioT, line width=1.3pt, inner sep=1pt,
+      minimum size=0.75cm, font=\fontsize{20}{20}\selectfont] (a3) at (\bx,13.8) {+};
+\node[io]   (bout) at (\bx,15.05) {Next layer (after layer 4: final LN)};
+\foreach \a/\b in {bin/ln1, ln1/msa, msa/a1, a1/ln2, ln2/ca, ca/a2, a2/ln3, ln3/ffn, ffn/a3, a3/bout}
+  \draw[arr] (\a) -- (\b);
+% residual paths
+\foreach \s/\e/\t in {bin/ln1/a1, a1/ln2/a2, a2/ln3/a3}
+  \draw[arr, draw=black!60] ($(\s.north)!0.5!(\e.south)$) -- ++(-4.0,0) |- (\t.west);
+% N x bracket
+\draw[line width=1.3pt, draw=black!45, rounded corners=6pt, dash pattern=on 6pt off 4pt]
+  (\bx-4.45,3.35) rectangle (\bx+3.95,14.35);
+\node[anchor=east, font=\bfseries\fontsize{22}{24}\selectfont] at (\bx-4.6,8.75) {N$\times$};
+
+% image memory into cross-attention
+\node[io, minimum width=3.6cm, minimum height=1.25cm] (mem) at (21.4,8.75) {Image memory\sub{196 $\times$ 512 (slide 1)}};
+\draw[arr] (mem.west) -- node[above=2pt, dim, pos=0.45] {K, V} (ca.east);
+
+% ---- scaled dot-product attention (right)
+\def\sx{28.6}
+\node[font=\bfseries\fontsize{18}{20}\selectfont] at (\sx,15.6) {Scaled dot-product attention};
+\node[dim] at (\sx,14.95) {one head, d$_k$ = 512 / 8 = 64};
+\tikzset{box/.append style={minimum width=4.0cm, minimum height=0.8cm}}
+\node[io, minimum width=1.3cm] (q) at (26.5,6.6) {Q};
+\node[io, minimum width=1.3cm] (k) at (28.4,6.6) {K};
+\node[io, minimum width=1.3cm] (v) at (30.9,6.6) {V};
+\node[down] (mm1) at (27.45,7.95)  {MatMul Q K$^\top$};
+\node[io]   (scl) at (27.45,9.15)  {Scale $\div\sqrt{d_k}$};
+\node[norm, dash pattern=on 4pt off 2pt] (msk) at (27.45,10.35) {Causal mask (self-attn only)};
+\node[act]  (smx) at (27.45,11.55) {Softmax};
+\node[down, minimum width=5.6cm] (mm2) at (28.6,12.85) {MatMul with V};
+\draw[arr] (q.north) -- (q.north|-mm1.south);
+\draw[arr] (k.north) -- (k.north|-mm1.south);
+\foreach \a/\b in {mm1/scl, scl/msk, msk/smx} \draw[arr] (\a) -- (\b);
+\draw[arr] (smx.north) -- (smx.north|-mm2.south);
+\draw[arr] (v.north) -- (v.north|-mm2.south);
+\draw[arr] (mm2.north) -- ++(0,0.75);
+
+\node[note, font=\fontsize{15}{19}\selectfont] at (24.2,5.7) {%
+  Attn(Q,K,V) = softmax$\big(\frac{QK^\top}{\sqrt{d_k}} + M\big)\,V$\\[3pt]
+  $M_{ij} = -\infty$ for $j > i$: word $i$ cannot\\
+  see later words. 8 heads run in parallel;\\
+  their outputs are concatenated $\rightarrow$ Linear.\\
+  Cross-attention has no mask.};
+
+% ---- legend
+\begin{scope}[every node/.style={font=\fontsize{14}{16}\selectfont}]
+\foreach \c/\t/\x in {down/Attention/1.0, act/Feed-forward \& softmax/6.4,
+                      norm/Normalization \& mask/14.6, io/Tensors and fixed operations/23.0}{
+  \node[draw=\c D, fill=\c F, line width=1pt, minimum width=0.7cm, minimum height=0.42cm,
+        anchor=west] (lg) at (\x,1.25) {};
+  \node[anchor=west] at ([xshift=4pt]lg.east) {\t};
+}
+\end{scope}
+
+\source{Vaswani et al., ``Attention Is All You Need'', NeurIPS 2017}
+\pagenum{2}
+\end{tikzpicture}
+\newpage
+
+% ======================================================================
+% 3. Captions, training (teacher forcing) and inference
+% ======================================================================
+\begin{tikzpicture}[x=1cm,y=1cm]
+\useasboundingbox (0,0) rectangle (33.8,19.0);
+\slidetitle{Captioning: Data, Training and Inference}
+\tikzset{hdr/.style={font=\bfseries\fontsize{18}{20}\selectfont}}
+
+% ---- caption preprocessing (left, top-down)
+\node[hdr] at (5.0,15.3) {Caption preprocessing};
+\tikzset{box/.append style={minimum width=7.4cm, minimum height=1.1cm}}
+\node[io]   (d1) at (5.0,13.8) {\texttt{description} field\sub{one string holding 10 captions}};
+\node[down] (d2) at (5.0,12.1) {Split on new lines};
+\node[down] (d3) at (5.0,10.4) {Clean: lower-case, fix bad\\characters, strip punctuation};
+\node[new]  (d4) at (5.0,8.5)  {Word vocabulary (train only)\op{min.\ frequency + \tok{pad} \tok{unk} \tok{bos} \tok{eos}}};
+\node[io]   (d5) at (5.0,6.6)  {Token ids, padded / cut to 27\sub{one (image, caption) pair per caption}};
+\foreach \a/\b in {d1/d2, d2/d3, d3/d4, d4/d5} \draw[arr] (\a) -- (\b);
+\node[note, font=\fontsize{15}{19}\selectfont] at (1.3,5.4) {%
+  Max.\ 25 words + \tok{bos} \tok{eos} (95\,\% of\\
+  captions have $\le$ 25 words). All 10\\
+  captions are used as training targets.};
+
+% ---- training: teacher forcing (middle, bottom-up)
+\node[hdr] at (16.6,15.3) {Training: teacher forcing};
+\tikzset{tk/.style={draw, line width=1pt, rounded corners=1pt, minimum width=1.5cm,
+                    minimum height=0.8cm, inner sep=1pt, font=\fontsize{13}{15}\selectfont}}
+\foreach [count=\i] \w in {\tok{bos},this,bird,has,a,red,crown}
+  \node[tk, fill=ioF, draw=ioD, text=ioT] (x\i) at (11.5+1.7*\i-1.7,5.0) {\w};
+\foreach [count=\i] \w in {this,bird,has,a,red,crown,\tok{eos}}
+  \node[tk, fill=newF, draw=newD, text=newT] (y\i) at (11.5+1.7*\i-1.7,10.4) {\w};
+\node[box, new, minimum width=11.8cm, minimum height=1.6cm] (tdec) at (16.6,7.7)
+  {Decoder (causal mask) + Linear + softmax\sub{all positions in one pass; cross-attends to the image memory}};
+\foreach \i in {1,...,7} {
+  \draw[arr] (x\i.north) -- (x\i.north|-tdec.south);
+  \draw[arr] (tdec.north-|y\i.south) -- (y\i.south);
+}
+\node[dim, anchor=north] at (16.6,4.4) {input = \tok{bos} + caption \quad (shifted right by one)};
+\node[dim, anchor=south] at (16.6,10.9) {target = caption + \tok{eos} \quad (predicted)};
+\node[norm, minimum width=11.8cm, minimum height=1.1cm] (loss) at (16.6,12.9)
+  {Cross-entropy at every position\sub{label smoothing 0.1, \tok{pad} positions ignored}};
+\draw[arr] (16.6,11.55) -- (loss.south);
+
+% ---- inference: autoregressive loop (right, top-down)
+\node[hdr] at (28.4,15.3) {Inference: autoregressive};
+\tikzset{box/.append style={minimum width=6.4cm, minimum height=1.1cm}}
+\node[io]   (s0) at (28.4,13.8) {Start with \tok{bos}};
+\node[new]  (s1) at (28.4,12.1) {Decoder on the words so far\op{+ image memory}};
+\node[act]  (s2) at (28.4,10.4) {Word at the last position\op{greedy argmax or beam (k = 3)}};
+\node[io]   (s3) at (28.4,8.7)  {Append the word\sub{stop at \tok{eos} or 27 tokens}};
+\node[io]   (s4) at (28.4,6.6)  {``a small bird with a red crown''\sub{generated caption}};
+\foreach \a/\b in {s0/s1, s1/s2, s2/s3} \draw[arr] (\a) -- (\b);
+\draw[arr] (s3.east) -- ++(0.55,0) |- node[pos=0.25, right, dim] {repeat} (s1.east);
+\draw[arr] (s3) -- node[right, dim] {done} (s4);
+\node[note, font=\fontsize{15}{19}\selectfont] at (24.9,5.4) {%
+  \textbf{Metrics} (test split): BLEU-1 to 4 and\\
+  ROUGE-L, each caption scored against\\
+  its 10 human references.};
+
+\source{Vaswani et al., ``Attention Is All You Need'', NeurIPS 2017; \ Reed et al., CUB captions, CVPR 2016}
+\pagenum{3}
+\end{tikzpicture}
+\end{document}
