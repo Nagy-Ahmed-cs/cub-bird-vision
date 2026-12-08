@@ -26,6 +26,12 @@
     python -m src.cli evaluate       --task colorization --split test
     python -m src.cli predict        --task colorization --image path/to/bird.jpg
     python -m src.cli predict-random --task colorization --count 6
+
+    # Captioning (Task 2.2): frozen ConvNeXt features + Transformer decoder
+    python -m src.cli train          --task captioning --epochs 30
+    python -m src.cli evaluate       --task captioning --split test --beam-size 3
+    python -m src.cli predict        --task captioning --image path/to/bird.jpg
+    python -m src.cli predict-random --task captioning --count 6
 """
 
 import argparse
@@ -43,6 +49,7 @@ DEFAULT_WEIGHTS = {
 
 
 COLORIZATION_WEIGHTS = REPO_ROOT / "checkpoints" / "colorization_unet.pt"
+CAPTIONING_WEIGHTS = REPO_ROOT / "checkpoints" / "caption_transformer.pt"
 
 
 def require_model(args):
@@ -76,6 +83,8 @@ def load_classifier(model, weights=None, device=None):
 def cmd_train(args):
     if args.task == "colorization":
         return train_colorization(args)
+    if args.task == "captioning":
+        return train_captioning(args)
     require_model(args)
     if args.model == "scratch":
         from src.classifiers.scratch import ScratchCUBClassifier
@@ -163,6 +172,8 @@ def cmd_search(args):
 def cmd_evaluate(args):
     if args.task == "colorization":
         return evaluate_colorization(args)
+    if args.task == "captioning":
+        return evaluate_captioning(args)
     require_model(args)
     from src.evaluation.metrics import format_report
 
@@ -175,6 +186,8 @@ def cmd_evaluate(args):
 def cmd_predict(args):
     if args.task == "colorization":
         return predict_colorization(args)
+    if args.task == "captioning":
+        return predict_captioning(args)
     require_model(args)
     clf = load_classifier(args.model, args.weights, args.device)
     for path, guesses in zip(args.image, clf.predict(args.image, top_k=args.top_k)):
@@ -190,6 +203,8 @@ def cmd_predict_random(args):
 
     if args.task == "colorization":
         return predict_random_colorization(args)
+    if args.task == "captioning":
+        return predict_random_captioning(args)
     require_model(args)
     clf = load_classifier(args.model, args.weights, args.device)
     dataset = get_datasets()[args.split]
@@ -309,6 +324,110 @@ def predict_random_colorization(args):
     print(f"{args.split} images {indices} -> {out}")
 
 
+# ---------------------------------------------------------------- captioning
+
+def train_captioning(args):
+    from src.training.captioning import caption_train as c
+
+    c.train(
+        epochs=args.epochs or c.EPOCHS,
+        batch_size=args.batch_size or c.BATCH_SIZE,
+        lr=args.lr or c.LR,
+        min_freq=args.min_freq or c.MIN_FREQ,
+        img_size=args.img_size or c.IMG_SIZE,
+        encoder_weights=args.encoder_weights or c.ENCODER_WEIGHTS,
+        out_path=args.out or c.OUT_PATH,
+        num_workers=c.NUM_WORKERS if args.num_workers is None else args.num_workers,
+        device=args.device,
+    )
+
+
+def evaluate_captioning(args):
+    import csv
+
+    from src.data.caption_data import load_captions, load_features
+    from src.evaluation.caption_metrics import format_scores, most_frequent_caption_baseline
+    from src.inference.caption import ENCODER_WEIGHTS, load_decoder
+    from src.training.captioning.caption_train import get_device, score_split
+
+    device = torch_device(args, get_device)
+    weights = args.weights or CAPTIONING_WEIGHTS
+    decoder, vocab, checkpoint = load_decoder(weights, device)
+    print(f"Using {device} | caption decoder | weights: {weights} (epoch {checkpoint.get('epoch')})")
+
+    captions = load_captions()
+    feats = load_features((args.split,), args.encoder_weights or ENCODER_WEIGHTS,
+                          checkpoint.get("img_size", 448), device)[args.split]
+    scores, hyps = score_split(decoder, feats, captions[args.split], vocab, device, args.beam_size)
+    baseline_caption, baseline = most_frequent_caption_baseline(
+        captions["train"], [captions[args.split][int(i)] for i in feats["ids"]])
+
+    print(f"\n{args.split} ({len(hyps)} images, beam {args.beam_size})")
+    print(f"  model:    {format_scores(scores)}")
+    print(f"  baseline: {format_scores(baseline)}")
+    print(f"            (the same caption for every image: {baseline_caption!r})")
+    print(f"  distinct captions generated: {len(set(hyps))} of {len(hyps)} "
+          f"(a model that ignores the image produces 1)")
+
+    out = Path(args.out_dir) / f"{args.split}_predictions.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["id", "generated", "reference_1"])
+        for i, h in zip(feats["ids"], hyps):
+            writer.writerow([int(i), h, captions[args.split][int(i)][0]])
+    print(f"  captions -> {out}")
+
+
+def load_image_captioner(args):
+    from src.inference.caption import load_captioner
+    from src.training.captioning.caption_train import get_device
+
+    device = torch_device(args, get_device)
+    weights = args.weights or CAPTIONING_WEIGHTS
+    captioner, vocab, img_size = load_captioner(weights, args.encoder_weights, device)
+    print(f"Using {device} | ConvNeXt + caption decoder | weights: {weights}")
+    return captioner, vocab, img_size
+
+
+def predict_captioning(args):
+    from src.inference.caption import caption_images
+
+    captioner, vocab, img_size = load_image_captioner(args)
+    for path, text in zip(args.image, caption_images(captioner, vocab, args.image, img_size,
+                                                     args.beam_size)):
+        print(f"{path}: {text}")
+
+
+def predict_random_captioning(args):
+    import random
+
+    from src.data.caption_data import caption_splits, load_captions
+    from src.inference.caption import caption_images
+    from src.visualization.captioning import save_caption_grid
+
+    captioner, vocab, img_size = load_image_captioner(args)
+    cub = caption_splits()
+    references = load_captions(cub)[args.split]
+    dataset = cub[args.split]
+    indices = random.Random(args.seed).sample(range(len(dataset)), args.count)
+    rows = [dataset[i] for i in indices]
+    images = [row["image"] for row in rows]
+    generated = caption_images(captioner, vocab, images, img_size, args.beam_size)
+    refs = [references[row["id"]][0] for row in rows]
+    for row, gen, ref in zip(rows, generated, refs):
+        print(f"\n{args.split} id {row['id']}\n  model: {gen}\n  human: {ref}")
+    out = Path(args.save_dir or "outputs/captioning") / f"{args.split}_random.png"
+    save_caption_grid(images, generated, refs, out)
+    print(f"\n-> {out}")
+
+
+def torch_device(args, default):
+    import torch
+
+    return torch.device(args.device) if args.device else default()
+
+
 def cmd_plot(args):
     from src.visualization.plots import plot_history
 
@@ -323,10 +442,15 @@ def build_parser():
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add_model(p):
-        p.add_argument("--task", choices=("classification", "colorization"),
+        p.add_argument("--task", choices=("classification", "colorization", "captioning"),
                        default="classification")
         p.add_argument("--model", choices=MODELS, help="required for classification")
         p.add_argument("--device", help="cuda, mps or cpu (default: the model's choice)")
+
+    def add_captioning(p):
+        g = p.add_argument_group("captioning")
+        g.add_argument("--beam-size", type=int, default=3, help="1 = greedy")
+        g.add_argument("--encoder-weights", help="ConvNeXt checkpoint (default: checkpoints/convnext_tiny_448.pt)")
 
     p = sub.add_parser("train", help="train a model")
     add_model(p)
@@ -352,6 +476,10 @@ def build_parser():
     g.add_argument("--loss", choices=("l1", "gan"), default="l1",
                    help="l1, or gan = L1 + PatchGAN adversarial loss (Pix2Pix)")
     g.add_argument("--gan-weight", type=float, help="weight of the adversarial loss (default 0.01)")
+    g = p.add_argument_group("captioning (also --epochs, --batch-size, --img-size, --out, "
+                             "--encoder-weights)")
+    g.add_argument("--lr", type=float, help="peak learning rate (default 2e-4)")
+    g.add_argument("--min-freq", type=int, help="min. count for a word to enter the vocabulary (default 5)")
     p.set_defaults(func=cmd_train)
 
     p = sub.add_parser("search", help="grid or random hyperparameter search")
@@ -381,6 +509,8 @@ def build_parser():
     p.add_argument("--weights", help="checkpoint (default: the model's)")
     p.add_argument("--split", choices=("train", "val", "test"), default="test")
     p.add_argument("--tta", action="store_true", help="average with the flipped image")
+    add_captioning(p)
+    p.add_argument("--out-dir", default="outputs/captioning", help="captioning: predictions CSV")
     p.set_defaults(func=cmd_evaluate)
 
     p = sub.add_parser("predict", help="predict the species of images")
@@ -389,6 +519,7 @@ def build_parser():
     p.add_argument("--image", nargs="+", required=True)
     p.add_argument("--top-k", type=int, default=3)
     p.add_argument("--out-dir", default="outputs/colorization", help="colorization figures")
+    add_captioning(p)
     p.set_defaults(func=cmd_predict)
 
     p = sub.add_parser("predict-random",
@@ -400,6 +531,7 @@ def build_parser():
     p.add_argument("--seed", type=int, help="fix the random pick (default: different each run)")
     p.add_argument("--top-k", type=int, default=3)
     p.add_argument("--save-dir", help="also save the picked images here to look at")
+    add_captioning(p)
     p.set_defaults(func=cmd_predict_random)
 
     p = sub.add_parser("gradcam", help="save Grad-CAM heatmaps for images")

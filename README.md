@@ -138,6 +138,14 @@ python -m src.cli train --task colorization --epochs 20 --freeze-epochs 3 --loss
 python -m src.cli evaluate --task colorization --split test          # L1, PSNR, MAE
 python -m src.cli predict --task colorization --image path/to/bird.jpg   # -> outputs/colorization/
 python -m src.cli predict-random --task colorization --count 6           # gray | colorized | truth grid
+
+# Captioning (Task 2.2): frozen ConvNeXt (14x14 stage-4 grid) + 4-layer Transformer decoder.
+# The first run caches the ConvNeXt features in data/caption_features/ (~3.5 GB fp16);
+# caption cleaning and vocabulary: src/data/captions.py, flaws they fix: notebooks/caption_audit.ipynb
+python -m src.cli train --task captioning --epochs 30            # -> checkpoints/caption_transformer.pt + .csv log
+python -m src.cli evaluate --task captioning --split test        # BLEU-1..4, ROUGE-L, vs. a fixed-caption baseline
+python -m src.cli predict --task captioning --image path/to/bird.jpg --beam-size 3
+python -m src.cli predict-random --task captioning --count 6     # -> outputs/captioning/test_random.png
 ```
 
 `--model` is `scratch`, `convnext` or `resnet18`. `--weights` overrides the
