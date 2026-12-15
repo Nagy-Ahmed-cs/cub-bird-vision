@@ -3,17 +3,25 @@
 The ConvNeXt encoder is frozen (Task 2.2), so its features are extracted once
 and cached (src/data/caption_data.py); only the bridge and the decoder train.
 
-    data      every (image, caption) pair of train: ~54k pairs per epoch
+    data      every (image, caption) pair of train: ~49k pairs per epoch. Each
+              pair uses the features of the image or of its horizontal flip, at
+              random: the cached features are otherwise the same every epoch,
+              and the decoder (~18M parameters, 5k images) overfits after ~7
+              epochs without it
+    regular.  dropout 0.3 (was 0.1, which overfit), weight decay 0.05
     loss      cross-entropy at every position (teacher forcing), label smoothing
               0.1, <pad> positions ignored
     optimizer AdamW, linear warmup for one epoch, then cosine decay to 0
     val       per epoch: cross-entropy, and greedy captions scored with BLEU /
-              ROUGE-L against the 10 val references of each image, plus the
-              share of distinct captions
+              ROUGE-L / CIDEr-D against the 10 val references of each image,
+              plus the share of distinct captions
     saved     the epoch with the lowest val cross-entropy; training stops early
-              after PATIENCE epochs without a lower one. Not BLEU: one fixed
-              template sentence for every image already scores test BLEU-4 57.6,
-              so picking by BLEU would reward collapsing to generic captions.
+              after PATIENCE epochs without a lower one. Not BLEU or CIDEr: one
+              fixed template sentence for every image already scores val BLEU-4
+              57.9 and CIDEr 40.0, more than a held-out human caption scores
+              against the other nine (24.5 and 24.8), so picking by either would
+              reward collapsing to generic captions. Cross-entropy is measured
+              on the image's own references, which a generic caption cannot fake.
 
 The checkpoint holds the decoder weights, its config and the vocabulary; the
 encoder stays in its own checkpoint. One CSV row per epoch is written next to it.
@@ -46,7 +54,10 @@ WARMUP_EPOCHS   = 1
 WEIGHT_DECAY    = 0.05
 LABEL_SMOOTHING = 0.1
 GRAD_CLIP       = 1.0
-DROPOUT         = 0.1
+DROPOUT         = 0.3
+D_MODEL         = 512     # decoder width; the feed-forward layer is 4x this
+LAYERS          = 4
+FLIP            = True    # also train on the features of the flipped images
 PATIENCE        = 5       # epochs without a lower val loss before stopping
 NUM_WORKERS     = 4       # only for the one-time feature extraction
 SEED            = 42
@@ -94,15 +105,23 @@ def param_groups(model, weight_decay):
 # ============================================================
 
 def run_epoch(model, loader, features, device, pad_id, optimizer=None, scheduler=None, scaler=None,
-              label_smoothing=0.0):
-    """Mean cross-entropy over the loader. Trains when an optimizer is given."""
+              label_smoothing=0.0, flipped=None):
+    """Mean cross-entropy over the loader. Trains when an optimizer is given.
+
+    flipped: features of the flipped images, row for row; each pair then takes
+    the plain or the flipped map with equal chance.
+    """
     training = optimizer is not None
     model.train(training)
     use_amp = device.type == "cuda"
     total, count = 0.0, 0
 
     for rows, tokens in loader:
-        feats = features[rows].to(device, non_blocking=True)
+        feats = features[rows]
+        if flipped is not None:
+            use_flip = torch.rand(len(rows)) < 0.5
+            feats[use_flip] = flipped[rows[use_flip]]
+        feats = feats.to(device, non_blocking=True)
         tokens = tokens.to(device, non_blocking=True)
         inputs, targets = tokens[:, :-1], tokens[:, 1:]   # <bos> w1 .. wn  ->  w1 .. wn <eos>
 
@@ -140,14 +159,18 @@ def score_split(model, split_features, references, vocab, device, beam_size=1):
 
 def train(epochs=EPOCHS, batch_size=BATCH_SIZE, lr=LR, min_freq=MIN_FREQ, img_size=IMG_SIZE,
           encoder_weights=ENCODER_WEIGHTS, out_path=OUT_PATH, num_workers=NUM_WORKERS,
-          patience=PATIENCE, device=None):
+          patience=PATIENCE, dropout=DROPOUT, d_model=D_MODEL, layers=LAYERS, flip=FLIP, device=None):
     device = torch.device(device) if device else get_device()
     torch.manual_seed(SEED)
 
     # ---- captions, vocabulary (train only), cached features
     captions = load_captions()
     vocab = Vocabulary.build([c for cs in captions["train"].values() for c in cs], min_freq)
-    feats = load_features(("train", "val"), encoder_weights, img_size, device, num_workers=num_workers)
+    splits = ("train", "val") + (("train_flip",) if flip else ())
+    feats = load_features(splits, encoder_weights, img_size, device, num_workers=num_workers)
+    flipped = feats["train_flip"]["features"] if flip else None
+    if flip:
+        assert feats["train_flip"]["ids"] == feats["train"]["ids"]
 
     train_pairs = CaptionPairs(feats["train"]["ids"], captions["train"], vocab)
     val_pairs = CaptionPairs(feats["val"]["ids"], captions["val"], vocab)
@@ -157,7 +180,8 @@ def train(epochs=EPOCHS, batch_size=BATCH_SIZE, lr=LR, min_freq=MIN_FREQ, img_si
     # ---- model
     n_cells, feature_dim = feats["train"]["features"].shape[1:]
     model = CaptionTransformer(len(vocab), feature_dim=feature_dim, grid=grid_size(n_cells),
-                               dropout=DROPOUT, max_len=MAX_WORDS + 2, pad_id=vocab.pad_id,
+                               d_model=d_model, layers=layers, ff_dim=4 * d_model,
+                               dropout=dropout, max_len=MAX_WORDS + 2, pad_id=vocab.pad_id,
                                bos_id=vocab.bos_id, eos_id=vocab.eos_id).to(device)
     optimizer = torch.optim.AdamW(param_groups(model, WEIGHT_DECAY), lr=lr)
     steps = epochs * len(train_loader)
@@ -170,14 +194,15 @@ def train(epochs=EPOCHS, batch_size=BATCH_SIZE, lr=LR, min_freq=MIN_FREQ, img_si
     csv_path = out_path.with_suffix(".csv")
     print(f"Using {device} | vocab {len(vocab)} (min_freq {min_freq}) | "
           f"{len(feats['train']['ids'])} train images, {len(train_pairs)} pairs | "
-          f"{len(feats['val']['ids'])} val images | decoder {count_parameters(model) / 1e6:.1f}M params")
+          f"{len(feats['val']['ids'])} val images | decoder {count_parameters(model) / 1e6:.1f}M params "
+          f"(d_model {d_model}, {layers} layers, dropout {dropout}) | flip {'on' if flip else 'off'}")
 
     # ---- epochs
     history, best, since_best = [], float("inf"), 0
     for epoch in range(1, epochs + 1):
         start = time.time()
         train_loss = run_epoch(model, train_loader, feats["train"]["features"], device, vocab.pad_id,
-                               optimizer, scheduler, scaler, LABEL_SMOOTHING)
+                               optimizer, scheduler, scaler, LABEL_SMOOTHING, flipped)
         val_loss = run_epoch(model, val_loader, feats["val"]["features"], device, vocab.pad_id)
         val, hyps = score_split(model, feats["val"], captions["val"], vocab, device)
 
