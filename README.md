@@ -146,6 +146,9 @@ python -m src.cli train --task captioning --epochs 30            # -> checkpoint
 python -m src.cli evaluate --task captioning --split test        # BLEU-1..4, ROUGE-L, CIDEr, vs. a fixed-caption baseline
 python -m src.cli predict --task captioning --image path/to/bird.jpg --beam-size 3
 python -m src.cli predict-random --task captioning --count 6     # -> outputs/captioning/test_random.png
+# Benchmark: BLIP (pretrained, zero-shot) on the same test split with the same metrics
+python -m src.cli benchmark --task captioning --model blip-base --split test
+python -m src.cli benchmark --task captioning --model blip-base --split test --prompt "this bird has"
 ```
 
 `--model` is `scratch`, `convnext` or `resnet18`. `--weights` overrides the

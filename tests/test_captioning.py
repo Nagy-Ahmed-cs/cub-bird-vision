@@ -137,5 +137,57 @@ class TestFlipFeatures(unittest.TestCase):
         self.assertTrue((features == 0).all())
 
 
+class _FakeProcessor:
+    """Stands in for BlipProcessor: records the prompts, decodes token ids to fixed texts."""
+
+    def __init__(self):
+        self.prompts = []
+
+    def __call__(self, images, text=None, return_tensors="pt"):
+        self.prompts.append(text)
+        return {"pixel_values": torch.zeros(len(images), 3, 4, 4),
+                "input_ids": torch.ones(len(images), 2, dtype=torch.long)}
+
+    def batch_decode(self, ids, skip_special_tokens=True):
+        return [f"This bird has a Red crown, {int(i[0])}." for i in ids]
+
+
+class _FakeBlip(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.w = torch.nn.Parameter(torch.zeros(1))
+        self.seen = 0
+
+    def generate(self, pixel_values, input_ids=None, **kwargs):
+        self.assertions = (pixel_values.dtype, input_ids.dtype)
+        n = len(pixel_values)
+        out = torch.arange(self.seen, self.seen + n).unsqueeze(1)
+        self.seen += n
+        return out
+
+
+class TestBlipBenchmark(unittest.TestCase):
+
+    def test_captions_are_cleaned_batched_and_in_order(self):
+        from PIL import Image
+        from src.evaluation.caption_benchmark import blip_captions
+
+        processor, blip = _FakeProcessor(), _FakeBlip()
+        images = [Image.new("L", (8, 8)) for _ in range(5)]            # grayscale -> RGB inside
+        texts = blip_captions(processor, blip, images, torch.device("cpu"), prompt="this bird has",
+                              batch_size=2)
+        self.assertEqual(texts, [f"this bird has a red crown {i}" for i in range(5)])
+        self.assertEqual([len(p) for p in processor.prompts], [2, 2, 1])  # one prompt per image
+        self.assertEqual(blip.assertions, (torch.float32, torch.long))  # ids not cast to float
+
+    def test_no_prompt(self):
+        from PIL import Image
+        from src.evaluation.caption_benchmark import blip_captions
+
+        processor = _FakeProcessor()
+        blip_captions(processor, _FakeBlip(), [Image.new("RGB", (8, 8))], torch.device("cpu"))
+        self.assertEqual(processor.prompts, [None])
+
+
 if __name__ == "__main__":
     unittest.main()

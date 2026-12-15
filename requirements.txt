@@ -43,6 +43,7 @@ optuna
 # Captioning / Text Processing
 nltk
 torchtext
+transformers       # BLIP benchmark only (python -m src.cli benchmark)
 
 # Grad-CAM Explainability
 grad-cam
