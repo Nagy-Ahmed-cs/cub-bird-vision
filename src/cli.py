@@ -338,6 +338,10 @@ def train_captioning(args):
         encoder_weights=args.encoder_weights or c.ENCODER_WEIGHTS,
         out_path=args.out or c.OUT_PATH,
         num_workers=c.NUM_WORKERS if args.num_workers is None else args.num_workers,
+        dropout=c.DROPOUT if args.dropout is None else args.dropout,
+        d_model=args.d_model or c.D_MODEL,
+        layers=args.layers or c.LAYERS,
+        flip=not args.no_flip,
         device=args.device,
     )
 
@@ -480,6 +484,10 @@ def build_parser():
                              "--encoder-weights)")
     g.add_argument("--lr", type=float, help="peak learning rate (default 2e-4)")
     g.add_argument("--min-freq", type=int, help="min. count for a word to enter the vocabulary (default 5)")
+    g.add_argument("--dropout", type=float, help="decoder dropout (default 0.3)")
+    g.add_argument("--d-model", type=int, help="decoder width (default 512)")
+    g.add_argument("--layers", type=int, help="decoder layers (default 4)")
+    g.add_argument("--no-flip", action="store_true", help="train without the flipped-image features")
     p.set_defaults(func=cmd_train)
 
     p = sub.add_parser("search", help="grid or random hyperparameter search")

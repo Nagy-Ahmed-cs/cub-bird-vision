@@ -4,8 +4,9 @@ import torch
 
 from src.data.caption_data import CaptionPairs
 from src.data.captions import Vocabulary, clean_caption, split_captions
-from src.evaluation.caption_metrics import corpus_bleu, rouge_l
+from src.evaluation.caption_metrics import cider_d, corpus_bleu, rouge_l
 from src.models.caption_transformer import CaptionTransformer
+from src.training.captioning.caption_train import run_epoch
 
 
 class TestCaptionText(unittest.TestCase):
@@ -72,6 +73,18 @@ class TestMetrics(unittest.TestCase):
         self.assertAlmostEqual(scores["bleu2"], (0.75 * 1 / 3) ** 0.5)
         self.assertEqual(rouge_l("x y", ["a b"]), 0.0)
 
+    def test_cider_perfect_match(self):
+        # no word shared between the images, every n-gram order present: cosine 1 for n = 1..4
+        refs = [["a small red bird"], ["the blue fish swims"]]
+        self.assertAlmostEqual(cider_d(["a small red bird", "the blue fish swims"], refs), 10.0)
+        self.assertEqual(cider_d(["the blue fish swims", "a small red bird"], refs), 0.0)
+
+    def test_cider_ignores_ngrams_every_image_shares(self):
+        # "this bird is" is in the references of every image: IDF 0, so no credit
+        refs = [["this bird is red"], ["this bird is blue"]]
+        self.assertEqual(cider_d(["this bird is", "this bird is"], refs), 0.0)
+        self.assertGreater(cider_d(["this bird is red", "this bird is blue"], refs), 0.0)
+
 
 class TestCaptionTransformer(unittest.TestCase):
 
@@ -103,6 +116,25 @@ class TestCaptionTransformer(unittest.TestCase):
             self.assertEqual(out.shape[0], 2)
             self.assertLessEqual(out.shape[1], 8)
             self.assertTrue((out[:, 0] == self.model.bos_id).all())
+
+
+class TestFlipFeatures(unittest.TestCase):
+
+    def test_training_with_flipped_features_leaves_the_cache_unchanged(self):
+        torch.manual_seed(0)
+        vocab = Vocabulary(["a", "bird"])
+        pairs = CaptionPairs([10, 20], {10: ["a bird"], 20: ["bird"]}, vocab, max_words=3)
+        loader = torch.utils.data.DataLoader(pairs, batch_size=2)
+        model = CaptionTransformer(len(vocab), feature_dim=8, grid=2, d_model=16, heads=2, layers=1,
+                                   ff_dim=32, max_len=5)
+        features, flipped = torch.zeros(2, 4, 8), torch.ones(2, 4, 8)
+        optimizer = torch.optim.AdamW(model.parameters())
+        scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda step: 1.0)
+        scaler = torch.amp.GradScaler("cuda", enabled=False)
+        loss = run_epoch(model, loader, features, torch.device("cpu"), vocab.pad_id, optimizer,
+                         scheduler, scaler, flipped=flipped)
+        self.assertTrue(loss > 0)
+        self.assertTrue((features == 0).all())
 
 
 if __name__ == "__main__":

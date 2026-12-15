@@ -10,6 +10,12 @@ data loading instead of re-running ConvNeXt at 448 px.
     features = load_features(("train",), "checkpoints/convnext_tiny_448.pt")
     pairs = CaptionPairs(features["train"]["ids"], captions["train"], vocab)
 
+A split name ending in "_flip" ("train_flip") caches the features of the
+horizontally flipped images, in the same order. Training picks the plain or
+the flipped map at random for each pair: twice the visual inputs, at no
+cost per epoch. A flip changes no caption word (CUB captions do not say left
+or right), and the decoder's 2D positions see the flipped grid consistently.
+
 Splits are the classification ones (`get_datasets(dedup="train")`): train
 minus the val ids and the duplicate copies, the 1,000 val ids, and test.
 """
@@ -18,6 +24,7 @@ from pathlib import Path
 
 import torch
 from torch.utils.data import DataLoader, Dataset
+from torchvision import transforms as T
 from tqdm.auto import tqdm
 
 from src.data.captions import MAX_WORDS, MIN_WORDS, clean_caption, dedup, split_captions
@@ -89,10 +96,12 @@ class _Images(Dataset):
 
 
 @torch.no_grad()
-def extract_features(encoder, cub_split, img_size, device, batch_size=32, num_workers=4):
+def extract_features(encoder, cub_split, img_size, device, batch_size=32, num_workers=4, flip=False):
     """ConvNeXt stage-4 features of every image of a split: N x 196 x 768, float16."""
-    loader = DataLoader(_Images(cub_split, convnext_eval_transforms(img_size)),
-                        batch_size=batch_size, num_workers=num_workers)
+    transform = convnext_eval_transforms(img_size)
+    if flip:
+        transform = T.Compose([transform, T.RandomHorizontalFlip(p=1.0)])
+    loader = DataLoader(_Images(cub_split, transform), batch_size=batch_size, num_workers=num_workers)
     encoder = encoder.to(device).eval()
     chunks = []
     for x in tqdm(loader, desc="features", leave=False):
@@ -105,6 +114,7 @@ def load_features(splits, encoder_weights, img_size=448, device=None, cache_dir=
                   batch_size=32, num_workers=4):
     """{split: {"ids": [...], "features": N x 196 x 768 tensor}}, from the cache or extracted.
 
+    splits: "train", "val", "test", or one of them + "_flip" for the flipped images.
     A cache file is reused only if it was made with the same encoder file name
     and image size; otherwise it is rebuilt.
     """
@@ -128,9 +138,10 @@ def load_features(splits, encoder_weights, img_size=448, device=None, cache_dir=
 
         cub = cub or caption_splits()
         encoder = encoder or ConvNeXtFeatures(encoder_weights)
-        print(f"{split}: extracting features of {len(cub[split])} images on {device} ...")
-        features = extract_features(encoder, cub[split], img_size, device, batch_size, num_workers)
-        data = {"ids": list(cub[split]["id"]), "features": features, "encoder": tag, "img_size": img_size}
+        name, flip = split.removesuffix("_flip"), split.endswith("_flip")
+        print(f"{split}: extracting features of {len(cub[name])} images on {device} ...")
+        features = extract_features(encoder, cub[name], img_size, device, batch_size, num_workers, flip)
+        data = {"ids": list(cub[name]["id"]), "features": features, "encoder": tag, "img_size": img_size}
         torch.save(data, path)
         print(f"{split}: saved {tuple(features.shape)} -> {path}")
         out[split] = data

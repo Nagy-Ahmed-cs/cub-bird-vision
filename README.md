@@ -143,7 +143,7 @@ python -m src.cli predict-random --task colorization --count 6           # gray 
 # The first run caches the ConvNeXt features in data/caption_features/ (~3.5 GB fp16);
 # caption cleaning and vocabulary: src/data/captions.py, flaws they fix: notebooks/caption_audit.ipynb
 python -m src.cli train --task captioning --epochs 30            # -> checkpoints/caption_transformer.pt + .csv log
-python -m src.cli evaluate --task captioning --split test        # BLEU-1..4, ROUGE-L, vs. a fixed-caption baseline
+python -m src.cli evaluate --task captioning --split test        # BLEU-1..4, ROUGE-L, CIDEr, vs. a fixed-caption baseline
 python -m src.cli predict --task captioning --image path/to/bird.jpg --beam-size 3
 python -m src.cli predict-random --task captioning --count 6     # -> outputs/captioning/test_random.png
 ```
