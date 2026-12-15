@@ -47,12 +47,50 @@
 
 \begin{document}
 
+% ------------------------------------------------------------------ cover
+\begin{titlepage}
+  \centering\sffamily
+  \includegraphics[width=0.42\linewidth]{figures/logo.png}\par
+  \vspace{1.2cm}
+  {\large Deep Learning \quad|\quad CSE 488}\par
+  \vspace{1.4cm}
+  {\color{accent}\rule{0.7\linewidth}{0.8pt}}\par
+  \vspace{0.5cm}
+  {\Huge\bfseries\color{accent} CNN LLM}\par
+  \vspace{0.4cm}
+  {\Large Milestone 1 Report}\par
+  \vspace{0.15cm}
+  {\large\color{ink2} Data, Classification and Encoder Training}\par
+  \vspace{0.5cm}
+  {\color{accent}\rule{0.7\linewidth}{0.8pt}}\par
+  \vspace{1.4cm}
+  {\large\bfseries\color{accent} Team}\par
+  \vspace{0.3cm}
+  {\large
+  \begin{tabular}{l@{\hspace{2.5em}}l}
+    Hady Abdelaziz      & 2301128 \\[2pt]
+    Nagy Ahmed          & 23P0365 \\[2pt]
+    John George         & 23P0266 \\[2pt]
+    Peter Maged         & 23P0192 \\[2pt]
+    Abdelrhman Mohammed & 23P0370 \\
+  \end{tabular}}\par
+  \vfill
+  {\large
+  \begin{tabular}{r@{\hspace{0.8em}}l}
+    \textbf{Course:}     & Deep Learning (CSE 488) \\[2pt]
+    \textbf{Professor:}  & Prof.\ Mahmoud Ibrahim Khalil \\[2pt]
+    \textbf{TA:}         & Seif Yasser \\
+  \end{tabular}}\par
+  \vspace{1cm}
+  {\small Code: \url{https://github.com/Nagy-Ahmed-cs/cub-bird-vision}}\par
+  \vspace{0.15cm}
+  {\small Model weights: \href{https://drive.google.com/drive/folders/1c44ZOdP02Eyf7gKq_A-AaPJItPZ4xohs?usp=sharing}{Google Drive}}\par
+\end{titlepage}
+
 % ------------------------------------------------------------------ title
 \begin{center}
-  {\sffamily\small Ain Shams University, Faculty of Engineering \quad|\quad CSE 485 / CSE 488 Deep Learning}\\[6pt]
-  {\sffamily\LARGE\bfseries\color{accent} From Pixels to Language}\\[3pt]
-  {\sffamily\large Milestone 1 Report: Data, Classification and Encoder Training}\\[6pt]
-  {\small Code: \url{https://github.com/Nagy-Ahmed-cs/cub-bird-vision}}
+  {\sffamily\LARGE\bfseries\color{accent} CNN LLM}\\[3pt]
+  {\sffamily\large Milestone 1 Report: Data, Classification and Encoder Training}
 \end{center}
 \vspace{2pt}
 \noindent\rule{\linewidth}{0.4pt}
@@ -70,7 +108,7 @@ as the scratch CNN, against \pct{67.0} when its backbone is frozen. Grad-CAM sho
 
 The project builds one visual encoder and reuses it for three tasks: classification (this
 milestone), colorization and captioning (Milestone 2). We use the default dataset,
-\textbf{CUB-200-2011} with the captions of Reed et al.~\cite{wah2011,reed2016}, because it has
+\textbf{CUB-200-2011} with the captions of Reed et al., because it has
 everything the three tasks need: a species label, a good-quality colour photo and ten
 human-written captions per image. Its size (1.1\,GB) also fits free Colab/Kaggle GPUs. It is a
 \emph{fine-grained} problem: many species differ only in small details (bill shape, eye ring,
@@ -194,8 +232,7 @@ the same photo twice in train, and single-channel images.}
 \label{fig:issues}
 \end{figure}
 
-We detected duplicates by comparing image embeddings from \code{facebook/dinov2-base}
-\cite{oquab2023dinov2}. This finds \textbf{23 duplicate pairs}, including near-identical copies
+We detected duplicates by comparing image embeddings from \code{facebook/dinov2-base}. This finds \textbf{23 duplicate pairs}, including near-identical copies
 (re-encoded or slightly resized) that exact pixel comparison would miss. They are stored in
 \code{configs/dataset\_config.json}:
 \begin{itemize}
@@ -357,18 +394,18 @@ no pretraining and no external data.
   \end{scope}
 \end{tikzpicture}}
 \caption{Scratch CNN. Unlike torchvision's ResNet-18, it uses a deep stem of three 3$\times$3 convolutions
-and no max-pool \cite{he2019bag}. Stage 1 also downsamples, so the final map is
+and no max-pool. Stage 1 also downsamples, so the final map is
 $7{\times}7$ at 224\,px.}
 \label{fig:arch}
 \end{figure}
 
 \textbf{Weight initialization.}
 \begin{itemize}
-  \item \textbf{Convolutions:} Kaiming normal (\code{fan\_out}, ReLU) \cite{he2015delving}. It keeps
+  \item \textbf{Convolutions:} Kaiming normal (\code{fan\_out}, ReLU). It keeps
         the activation variance stable through ReLU layers, so the deep network neither explodes
         nor vanishes at step 0.
   \item \textbf{BatchNorm:} $\gamma = 1$, $\beta = 0$, except the \textbf{last BN of each residual
-        branch, where $\gamma = 0$} \cite{goyal2017}. Each block then starts as an identity
+        branch, where $\gamma = 0$}. Each block then starts as an identity
         mapping, which makes early training stable.
   \item \textbf{Classifier:} $\mathcal{N}(0, 0.01)$ weights and zero bias, so the first predictions
         are nearly uniform over the 200 classes.
@@ -376,26 +413,26 @@ $7{\times}7$ at 224\,px.}
 
 \textbf{Regularization} (about 25 images per class makes overfitting the main problem):
 \begin{itemize}
-  \item \textbf{Strong augmentation} (Section~\ref{sec:pipeline}), plus \textbf{CutMix} \cite{yun2019}
-        or \textbf{MixUp} \cite{zhang2018} on 80\% of batches (50/50, $\alpha = 1.0$ / $0.2$). Labels
+  \item \textbf{Strong augmentation} (Section~\ref{sec:pipeline}), plus \textbf{CutMix}
+        or \textbf{MixUp} on 80\% of batches (50/50, $\alpha = 1.0$ / $0.2$). Labels
         are mixed in the same proportion as the pixels.
-  \item \textbf{Label smoothing 0.1} \cite{szegedy2016}: targets are 0.9 for the true class and
+  \item \textbf{Label smoothing 0.1}: targets are 0.9 for the true class and
         0.1 spread over all classes, which discourages over-confident logits.
   \item \textbf{Dropout 0.3} before the classifier.
   \item \textbf{Weight decay $5{\times}10^{-4}$}, applied \emph{only} to conv/linear weights, not to
-        BN parameters or biases \cite{he2019bag}. Decaying BN scales would only fight the
+        BN parameters or biases. Decaying BN scales would only fight the
         normalization. The value is higher than the usual $10^{-4}$ because small datasets need
         stronger decay.
 \end{itemize}
 
 \textbf{Optimization.} SGD with Nesterov momentum 0.9, batch 32, 300 epochs. The learning rate
-follows the linear scaling rule \cite{goyal2017}: $0.05 \times 32/64 = 0.025$. It warms up linearly
+follows the linear scaling rule: $0.05 \times 32/64 = 0.025$. It warms up linearly
 over 5 epochs (large steps on random weights would diverge) and then follows a cosine decay to 0
-\cite{loshchilov2017sgdr}, stepped every batch (Fig.~\ref{fig:lr}). A later grid search doubled both the peak LR and the weight decay,
+, stepped every batch (Fig.~\ref{fig:lr}). A later grid search doubled both the peak LR and the weight decay,
 which raised test top-1 from 68.3\% to 70.9\% (Section~\ref{sec:tuning}). The rest of the report uses
 the original model.
 
-\textbf{EMA of the weights} \cite{polyak1992}. After every optimizer step, a second copy of the
+\textbf{EMA of the weights}. After every optimizer step, a second copy of the
 model is updated as
 \[
   \theta_{\text{EMA}} \leftarrow d\,\theta_{\text{EMA}} + (1-d)\,\theta,\qquad
@@ -437,19 +474,19 @@ recipe) both train the new head 10$\times$ faster than the pretrained backbone (
 
 \subsection{Transfer learning: ConvNeXt-T}
 
-\textbf{Model.} \code{convnext\_tiny.fb\_in22k\_ft\_in1k} from \code{timm} \cite{liu2022,timm}
+\textbf{Model.} \code{convnext\_tiny.fb\_in22k\_ft\_in1k} from \code{timm}
 (28.0M parameters), pretrained on ImageNet-22k and fine-tuned on ImageNet-1k. Its 1000-class head is
 replaced by a new, randomly initialised 200-class head. The input is \textbf{448\,px} because
 fine-grained details need resolution. This costs about 4$\times$ the compute of 224\,px.
 
 \textbf{Training loop} (\code{src/training/convnext/convnext\_train.py}):
 \begin{itemize}
-  \item \textbf{AdamW} \cite{loshchilov2019adamw} with \textbf{two learning rates}: $5{\times}10^{-4}$
+  \item \textbf{AdamW} with \textbf{two learning rates}: $5{\times}10^{-4}$
         for the new head and $5{\times}10^{-5}$ for the pretrained backbone. The head must learn
         from zero, while the backbone should only adapt, not forget. Weight decay is 0.05,
         excluding norms and biases.
   \item 2-epoch linear warmup, then cosine decay, stepped every batch. Batch 16 for 30 epochs.
-  \item Label smoothing 0.1 and stochastic depth (drop-path) 0.1 \cite{huang2016}.
+  \item Label smoothing 0.1 and stochastic depth (drop-path) 0.1.
   \item Validation after every epoch. \textbf{The best-on-validation weights are kept} and saved
         with their metadata (model name, image size, mode, epoch). A CSV log is rewritten every
         epoch, so an interrupted run loses nothing.
@@ -661,7 +698,7 @@ run, for which only top-1 exists.}
 \centering
 \includegraphics[width=0.82\linewidth]{figures/bench_published.png}
 \caption{Top-1 on the CUB-200-2011 test split. Our models are coloured; published results
-\cite{lin2015bcnn,yang2018nts,hu2019wsdan,he2022transfg} are gray. All are trained without bounding
+are gray. All are trained without bounding
 boxes or part annotations.}
 \end{figure}
 
@@ -684,7 +721,7 @@ starts from ImageNet, so our scratch baseline has no direct published equivalent
 % ================================================================== 6
 \section{Explainability: Grad-CAM}
 
-\code{src/visualization/gradcam.py} implements Grad-CAM \cite{selvaraju2017} with hooks on the last
+\code{src/visualization/gradcam.py} implements Grad-CAM with hooks on the last
 convolutional stage (scratch: \code{stage4}, a $7{\times}7$ map at 224\,px; ResNet-18: \code{layer4}, also $7{\times}7$; ConvNeXt: the last
 stage, $14{\times}14$ at 448\,px). The gradients of the class score are averaged per channel and
 used to weight the activation maps. The weighted sum goes through a ReLU and is upsampled to the
@@ -847,6 +884,10 @@ points more accurate. Which encoder backs colorization and captioning will be de
 % ================================================================== 10
 \section{Reproducing the results}
 
+The trained weights of all models are on
+\href{https://drive.google.com/drive/folders/1c44ZOdP02Eyf7gKq_A-AaPJItPZ4xohs?usp=sharing}{Google Drive}.
+Put them in \code{checkpoints/} to evaluate or run the models without retraining.
+
 \begin{small}
 \begin{verbatim}
 pip install -r requirements.txt
@@ -865,30 +906,5 @@ python -m src.visualization.report_figures      # every figure in this report
 \end{small}
 Training on a Kaggle or Colab GPU uses \code{notebooks/run\_on\_gpu.ipynb}, which clones the repository and runs the
 same CLI commands.
-
-% ================================================================== refs
-\begin{thebibliography}{99}\small
-\setlength{\itemsep}{1pt}
-\bibitem{wah2011} C.~Wah, S.~Branson, P.~Welinder, P.~Perona, S.~Belongie. \emph{The Caltech-UCSD Birds-200-2011 Dataset.} Caltech, CNS-TR-2011-001, 2011.
-\bibitem{reed2016} S.~Reed, Z.~Akata, H.~Lee, B.~Schiele. \emph{Learning Deep Representations of Fine-Grained Visual Descriptions.} CVPR 2016.
-\bibitem{oquab2023dinov2} M.~Oquab, T.~Darcet, T.~Moutakanni et al. \emph{DINOv2: Learning Robust Visual Features without Supervision.} TMLR 2024.
-\bibitem{he2015delving} K.~He, X.~Zhang, S.~Ren, J.~Sun. \emph{Delving Deep into Rectifiers.} ICCV 2015.
-\bibitem{he2019bag} T.~He et al. \emph{Bag of Tricks for Image Classification with Convolutional Neural Networks.} CVPR 2019.
-\bibitem{goyal2017} P.~Goyal et al. \emph{Accurate, Large Minibatch SGD: Training ImageNet in 1 Hour.} arXiv:1706.02677, 2017.
-\bibitem{loshchilov2017sgdr} I.~Loshchilov, F.~Hutter. \emph{SGDR: Stochastic Gradient Descent with Warm Restarts.} ICLR 2017.
-\bibitem{loshchilov2019adamw} I.~Loshchilov, F.~Hutter. \emph{Decoupled Weight Decay Regularization.} ICLR 2019.
-\bibitem{polyak1992} B.~Polyak, A.~Juditsky. \emph{Acceleration of Stochastic Approximation by Averaging.} SIAM J. Control Optim., 1992.
-\bibitem{yun2019} S.~Yun et al. \emph{CutMix: Regularization Strategy to Train Strong Classifiers with Localizable Features.} ICCV 2019.
-\bibitem{zhang2018} H.~Zhang, M.~Cisse, Y.~Dauphin, D.~Lopez-Paz. \emph{mixup: Beyond Empirical Risk Minimization.} ICLR 2018.
-\bibitem{szegedy2016} C.~Szegedy et al. \emph{Rethinking the Inception Architecture for Computer Vision.} CVPR 2016.
-\bibitem{huang2016} G.~Huang et al. \emph{Deep Networks with Stochastic Depth.} ECCV 2016.
-\bibitem{liu2022} Z.~Liu et al. \emph{A ConvNet for the 2020s.} CVPR 2022.
-\bibitem{timm} R.~Wightman. \emph{PyTorch Image Models (timm).} \url{https://github.com/huggingface/pytorch-image-models}.
-\bibitem{lin2015bcnn} T.-Y.~Lin, A.~RoyChowdhury, S.~Maji. \emph{Bilinear CNN Models for Fine-grained Visual Recognition.} ICCV 2015.
-\bibitem{yang2018nts} Z.~Yang et al. \emph{Learning to Navigate for Fine-grained Classification (NTS-Net).} ECCV 2018.
-\bibitem{hu2019wsdan} T.~Hu, H.~Qi, Q.~Huang, Y.~Lu. \emph{See Better Before Looking Closer: Weakly Supervised Data Augmentation Network (WS-DAN).} arXiv:1901.09891, 2019.
-\bibitem{he2022transfg} J.~He et al. \emph{TransFG: A Transformer Architecture for Fine-Grained Recognition.} AAAI 2022.
-\bibitem{selvaraju2017} R.~Selvaraju et al. \emph{Grad-CAM: Visual Explanations from Deep Networks via Gradient-based Localization.} ICCV 2017.
-\end{thebibliography}
 
 \end{document}
