@@ -32,6 +32,7 @@
     python -m src.cli evaluate       --task captioning --split test --beam-size 3
     python -m src.cli predict        --task captioning --image path/to/bird.jpg
     python -m src.cli predict-random --task captioning --count 6
+    python -m src.cli benchmark      --task captioning --model blip-base --split test
 """
 
 import argparse
@@ -426,6 +427,38 @@ def predict_random_captioning(args):
     print(f"\n-> {out}")
 
 
+def cmd_benchmark(args):
+    """An open-source captioner (BLIP, zero-shot) on our split, with our metrics."""
+    import csv
+
+    from src.data.caption_data import load_captions
+    from src.evaluation.caption_benchmark import run_blip_benchmark
+    from src.evaluation.caption_metrics import format_scores, most_frequent_caption_baseline
+    from src.training.captioning.caption_train import get_device
+
+    device = torch_device(args, get_device)
+    prompt = f" | prompt {args.prompt!r}" if args.prompt else ""
+    print(f"Using {device} | {args.model} (zero-shot) | beam {args.beam_size}{prompt}")
+    ids, hyps, refs, scores = run_blip_benchmark(args.model, args.split, device, args.prompt,
+                                                 args.beam_size, args.batch_size, args.limit)
+    _, baseline = most_frequent_caption_baseline(load_captions()["train"], refs)
+
+    print(f"\n{args.split} ({len(hyps)} images, beam {args.beam_size})")
+    print(f"  {args.model}: {format_scores(scores)}")
+    print(f"  baseline:  {format_scores(baseline)}")
+    print(f"  distinct captions generated: {len(set(hyps))} of {len(hyps)}")
+    print(f"  e.g. {hyps[0]!r}  (reference: {refs[0][0]!r})")
+
+    name = args.model + ("_prompt" if args.prompt else "")
+    out = Path(args.out_dir) / f"{name}_{args.split}_predictions.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["id", "generated", "reference_1"])
+        writer.writerows([int(i), h, r[0]] for i, h, r in zip(ids, hyps, refs))
+    print(f"  captions -> {out}")
+
+
 def torch_device(args, default):
     import torch
 
@@ -548,6 +581,19 @@ def build_parser():
     p.add_argument("--image", nargs="+", required=True)
     p.add_argument("--out-dir", default="outputs/gradcam")
     p.set_defaults(func=cmd_gradcam)
+
+    p = sub.add_parser("benchmark", help="captioning: score an open-source model (BLIP) with our metrics")
+    p.add_argument("--task", choices=("captioning",), default="captioning")
+    p.add_argument("--model", default="blip-base",
+                   help="blip-base, blip-large, or a Hugging Face BLIP captioning id")
+    p.add_argument("--split", choices=("train", "val", "test"), default="test")
+    p.add_argument("--prompt", help='text BLIP continues, e.g. "this bird has" (default: none)')
+    p.add_argument("--beam-size", type=int, default=3, help="1 = greedy")
+    p.add_argument("--batch-size", type=int, default=32)
+    p.add_argument("--limit", type=int, help="only the first N images, for a quick check")
+    p.add_argument("--device", help="cuda, mps or cpu")
+    p.add_argument("--out-dir", default="outputs/captioning/benchmark", help="predictions CSV")
+    p.set_defaults(func=cmd_benchmark)
 
     p = sub.add_parser("plot", help="plot training curves from a CSV log")
     p.add_argument("--csv", required=True)
