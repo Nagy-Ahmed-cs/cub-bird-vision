@@ -105,19 +105,6 @@
 \node[anchor=north, text=hl, font=\fontsize{15}{17}\selectfont]
   at ([yshift=-3pt]head.south) {Classification head (dropped when reused as the encoder in Tasks 2.1, 2.2)};
 
-% ---- notes
-\node[note, font=\fontsize{16}{21}\selectfont] at (1.0,5.2) {\textbf{What changed vs.\ ResNet}\\[2pt]
-  \textbullet\ ``Patchify'' stem: one 4$\times$4, stride-4 conv\\
-  \textbullet\ Stage ratio 3\,:\,3\,:\,9\,:\,3, channels 96 $\rightarrow$ 768\\
-  \textbullet\ Separate downsampling layers between stages\\
-  \textbullet\ 7$\times$7 depthwise conv, inverted bottleneck, GELU, LN};
-\node[note, font=\fontsize{16}{21}\selectfont] at (17.6,5.2) {\textbf{Our model}\\[2pt]
-  \textbullet\ timm \texttt{convnext\_tiny.fb\_in22k\_ft\_in1k}, 28.0 M params\\
-  \textbullet\ Fine-tuned end to end on CUB at 448 px (AdamW)\\
-  \textbullet\ Test: 89.1\,\% top-1, 98.0\,\% top-5 (scratch CNN: 68.3\,\%)\\
-  \textbullet\ Checkpoint: \texttt{checkpoints/convnext\_tiny\_448.pt}};
-
-\source{Liu et al., ``A ConvNet for the 2020s'', CVPR 2022}
 \pagenum{1}
 \end{tikzpicture}
 \newpage
@@ -326,7 +313,7 @@
   \phantom{\textbullet\ }train decoder only\\
   \textbullet\ Phase 2: all layers, lr 1e-5\\
   \phantom{\textbullet\ }encoder / 1e-4 decoder\\[10pt]
-  \textbf{Metrics:} PSNR, MAE, SSIM};
+  \textbf{Metrics:} PSNR, MAE};
 
 \source{Ronneberger et al., ``U-Net'', MICCAI 2015; \ Zhang et al., ``Colorful Image Colorization'', ECCV 2016}
 \pagenum{4}

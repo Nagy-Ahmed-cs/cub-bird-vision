@@ -112,18 +112,6 @@
 \node[anchor=south, text=newT, font=\fontsize{15}{17}\selectfont]
   at (brg.north) {Bridge: maps the CNN latent space into the decoder (trained)};
 
-% ---- notes
-\node[note, font=\fontsize{16}{21}\selectfont] at (1.0,5.55) {\textbf{How the two halves connect}\\[2pt]
-  \textbullet\ Drop pooling + classifier; keep the 14$\times$14 grid of stage 4\\
-  \textbullet\ Each grid cell is one ``visual token'' (196 per image)\\
-  \textbullet\ Linear + LN map 768-d features to the decoder width d = 512\\
-  \textbullet\ Every word attends to all 196 tokens (cross-attention)};
-\node[note, font=\fontsize{16}{21}\selectfont] at (17.6,5.55) {\textbf{Our setup (planned)}\\[2pt]
-  \textbullet\ Encoder frozen, as Task 2.2 asks: features can be cached once\\
-  \textbullet\ Decoder: d = 512, 8 heads, FFN 2048, dropout 0.1, pre-LN\\
-  \textbullet\ Word vocabulary $V$ from the cleaned train captions (Task 1.1)\\
-  \textbullet\ Only the bridge and the decoder are trained};
-
 \source{Vaswani et al., ``Attention Is All You Need'', NeurIPS 2017; \ Xu et al., ``Show, Attend and Tell'', ICML 2015}
 \pagenum{1}
 \end{tikzpicture}
@@ -202,12 +190,6 @@
 \draw[arr] (v.north) -- (v.north|-mm2.south);
 \draw[arr] (mm2.north) -- ++(0,0.75);
 
-\node[note, font=\fontsize{15}{19}\selectfont] at (24.2,5.7) {%
-  Attn(Q,K,V) = softmax$\big(\frac{QK^\top}{\sqrt{d_k}} + M\big)\,V$\\[3pt]
-  $M_{ij} = -\infty$ for $j > i$: word $i$ cannot\\
-  see later words. 8 heads run in parallel;\\
-  their outputs are concatenated $\rightarrow$ Linear.\\
-  Cross-attention has no mask.};
 
 % ---- legend
 \begin{scope}[every node/.style={font=\fontsize{14}{16}\selectfont}]
@@ -278,8 +260,8 @@
 \draw[arr] (s3.east) -- ++(0.55,0) |- node[pos=0.25, right, dim] {repeat} (s1.east);
 \draw[arr] (s3) -- node[right, dim] {done} (s4);
 \node[note, font=\fontsize{15}{19}\selectfont] at (24.9,5.4) {%
-  \textbf{Metrics} (test split): BLEU-1 to 4 and\\
-  ROUGE-L, each caption scored against\\
+  \textbf{Metrics} (test split): BLEU-1 to 4,\\
+  ROUGE-L and CIDEr-D, each caption scored against\\
   its 10 human references.};
 
 \source{Vaswani et al., ``Attention Is All You Need'', NeurIPS 2017; \ Reed et al., CUB captions, CVPR 2016}

@@ -1,0 +1,1724 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds}
+\usepackage[colorlinks=true,linkcolor=accent,citecolor=accent,urlcolor=accent]{hyperref}
+
+\definecolor{accent}{HTML}{104281}
+\definecolor{scratch}{HTML}{2a78d6}
+\definecolor{convnext}{HTML}{eb6834}
+\definecolor{resnet}{HTML}{1baf7a}
+\definecolor{ink2}{HTML}{52514e}
+\definecolor{soft}{HTML}{f0efec}
+\definecolor{softblue}{HTML}{cde2fb}
+\definecolor{softorange}{HTML}{fbe1d5}
+
+\titleformat{\section}{\large\bfseries\sffamily\color{accent}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries\sffamily\color{accent}}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.3em}{0.5em}
+\titlespacing*{\subsection}{0pt}{0.9em}{0.35em}
+\setlist{itemsep=1pt,topsep=3pt,parsep=0pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.45em}
+
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\pct}[1]{#1\%}
+\newcommand{\todobox}[1]{%
+  \begin{center}\fcolorbox{convnext}{softorange}{\parbox{0.95\linewidth}{\small\textbf{To be completed.} #1}}\end{center}}
+
+\tikzset{
+  blk/.style={draw=ink2, rounded corners=2pt, align=center, font=\scriptsize, inner sep=3pt},
+  arr/.style={-{Latex[length=2mm]}, ink2, semithick},
+}
+
+\newcommand{\milestone}[2][\clearpage]{%
+  #1
+  \begin{center}
+    {\sffamily\Large\bfseries\color{accent} #2}\\[2pt]
+    {\color{accent}\rule{\linewidth}{0.8pt}}
+  \end{center}
+  \suppressfloats[t]
+  \vspace{0.3em}}
+
+
+\begin{document}
+
+% ------------------------------------------------------------------ cover
+\begin{titlepage}
+  \centering\sffamily
+  \includegraphics[width=0.42\linewidth]{figures/logo.png}\par
+  \vspace{1.2cm}
+  {\large Deep Learning \quad|\quad CSE 488}\par
+  \vspace{1.4cm}
+  {\color{accent}\rule{0.7\linewidth}{0.8pt}}\par
+  \vspace{0.5cm}
+  {\Huge\bfseries\color{accent} CNN LLM}\par
+  \vspace{0.4cm}
+  {\Large Final Report}\par
+  \vspace{0.15cm}
+  {\large\color{ink2} From Pixels to Language: Classification, Colorization and Captioning}\par
+  \vspace{0.5cm}
+  {\color{accent}\rule{0.7\linewidth}{0.8pt}}\par
+  \vspace{1.4cm}
+  {\large\bfseries\color{accent} Team}\par
+  \vspace{0.3cm}
+  {\large
+  \begin{tabular}{l@{\hspace{2.5em}}l}
+    Hady Abdelaziz      & 2301128 \\[2pt]
+    Nagy Ahmed          & 23P0365 \\[2pt]
+    John George         & 23P0266 \\[2pt]
+    Peter Maged         & 23P0192 \\[2pt]
+    Abdelrhman Mohammed & 23P0370 \\
+  \end{tabular}}\par
+  \vfill
+  {\large
+  \begin{tabular}{r@{\hspace{0.8em}}l}
+    \textbf{Course:}     & Deep Learning (CSE 488) \\[2pt]
+    \textbf{Professor:}  & Prof.\ Mahmoud Ibrahim Khalil \\[2pt]
+    \textbf{TA:}         & Seif Yasser \\
+  \end{tabular}}\par
+  \vspace{1cm}
+  {\small Code: \url{https://github.com/Nagy-Ahmed-cs/cub-bird-vision}}\par
+  \vspace{0.15cm}
+  {\small Model weights: \href{https://drive.google.com/drive/folders/1c44ZOdP02Eyf7gKq_A-AaPJItPZ4xohs?usp=sharing}{Google Drive}}\par
+\end{titlepage}
+
+\tableofcontents
+\clearpage
+
+% ------------------------------------------------------------------ summary
+\begin{center}
+  {\sffamily\LARGE\bfseries\color{accent} CNN LLM}\\[3pt]
+  {\sffamily\large Final Report: From Pixels to Language}
+\end{center}
+\vspace{2pt}
+\noindent\rule{\linewidth}{0.4pt}
+
+\paragraph{Summary.} One visual encoder, trained on CUB-200-2011, serves three tasks.
+\textbf{Classification (Milestone 1):} a ResNet-style CNN trained from scratch reaches 68.3\% top-1
+(70.9\% after tuning); a fine-tuned ImageNet ResNet-18 reaches 77.4\%; a fine-tuned
+\textbf{ConvNeXt-T} at 448\,px reaches \textbf{89.1\%}, in the range of published fine-grained methods.
+Grad-CAM shows it relies on diagnostic parts such as the bill and wing pattern.
+\textbf{Colorization (Task 2.1):} the ConvNeXt becomes the encoder of a U-Net that predicts the $ab$
+colour channels from the lightness $L$; trained with an L1 loss it reaches 24.74\,dB test PSNR
+(grayscale reference 22.61\,dB), and a Pix2Pix-style GAN variant trades PSNR for more vivid colours.
+\textbf{Captioning (Task 2.2):} the frozen ConvNeXt's $14{\times}14$ feature grid feeds a 4-layer
+Transformer decoder trained on the cleaned captions; with beam search it reaches \textbf{BLEU-4 67.1
+and CIDEr 83.7} on the test set, against 57.6 and 40.5 for a fixed caption, and far above a zero-shot
+BLIP benchmark. A central lesson of the project is that n-gram metrics reward CUB's template sentences,
+so we select models by validation loss and always report a fixed-caption baseline.
+
+% ################################################################## MILESTONE 1
+\milestone[\vspace{1.5em}]{Milestone 1: Data, Classification and Encoder Training}
+
+% ================================================================== 1
+\section{Introduction}
+
+The project builds one visual encoder and reuses it for three tasks: classification (Milestone 1), colorization and captioning (Milestone 2). We use the default dataset,
+\textbf{CUB-200-2011} with the captions of Reed et al., because it has
+everything the three tasks need: a species label, a good-quality colour photo and ten
+human-written captions per image. Its size (1.1\,GB) also fits free Colab/Kaggle GPUs. It is a
+\emph{fine-grained} problem: many species differ only in small details (bill shape, eye ring,
+wing bars), so it is a demanding test for an encoder.
+
+% ================================================================== 2
+\section{Data understanding (EDA)}
+
+The full analysis is in \code{notebooks/EDA.ipynb}. This section gives the findings that
+shaped our design. The plots are regenerated from the data by
+\code{python -m src.visualization.report\_figures}.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Item & Value & Note \\
+\midrule
+Images & 11,788 & 5,994 train / 5,794 test (official split) \\
+Classes & 200 & bird species, mostly North American \\
+Captions & 10 per image & 117,880 in total, stored as one newline-separated string \\
+Missing values / corrupt files & 0 / 0 & every image decodes \\
+Single-channel (grayscale) images & 8 & 4 train, 4 test (PIL mode \code{L}) \\
+Duplicate pairs & 23 & 12 train$\leftrightarrow$test, 5 train$\leftrightarrow$train, 6 test$\leftrightarrow$test \\
+\bottomrule
+\end{tabular}
+\caption{The dataset at a glance.}
+\end{table}
+
+\subsection{Class distribution}
+
+Fig.~\ref{fig:classes} shows the number of images per species in each split.
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=0.74\linewidth]{figures/eda_class_distribution.png}
+\caption{Images per species. Train is balanced (29--30 per class). Test varies from 11 to 30:
+148 species have 30 test images, and 14 have fewer than 25. The smallest are Least Auklet (11),
+Crested Auklet (14), Spotted Catbird (15) and Rhinoceros Auklet (18).}
+\label{fig:classes}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{No class rebalancing needed.} The train imbalance ratio is 1.03, so we use plain
+        shuffling and an unweighted loss.
+  \item \textbf{The test set is imbalanced (ratio 2.7)}, so plain accuracy weights the large
+        classes more. We therefore also report \emph{mean per-class accuracy} and \emph{macro F1}.
+  \item \textbf{Only $\sim$30 images per class} for 200 classes is very little data for
+        training from scratch. This drives the heavy regularization of the scratch model
+        (Section~\ref{sec:scratch}).
+\end{itemize}
+
+\subsection{Images: size and quality}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/eda_image_stats.png}
+\caption{Image statistics over all 11,788 images. The longest side is capped at 500\,px and the
+typical size is 500$\times$375. 78\% of the images are landscape. Brightness is broad and centred
+(mean gray level 124).}
+\end{figure}
+
+\begin{itemize}
+  \item Images have \textbf{different sizes and aspect ratios} (shortest side 120\,px), so every
+        model resizes and crops to a square input.
+  \item Native resolution is about 500\,px. ConvNeXt at \textbf{448\,px} keeps almost all of the
+        detail that fine-grained recognition needs. The scratch CNN uses 224\,px to keep 300 epochs
+        affordable.
+  \item No over- or under-exposed outliers that would need removal. Standard ImageNet
+        normalization is used for all models.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/eda_samples.png}
+\caption{Random training images with their label and the first of their ten captions.
+Watermarks and cluttered backgrounds (branches, feeders, water) are common.}
+\end{figure}
+
+\subsection{Captions}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/eda_captions.png}
+\caption{Train captions after cleaning. Captions are short (mean 15.3 words, 95\% $\le$ 25).
+The most frequent content words are colours and body parts.}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Structure:} every image has exactly 10 captions (59,940 in train).
+        9,463 captions are exact repeats of a caption elsewhere, because generic sentences recur
+        (e.g.\ \emph{``this bird has wings that are brown''}).
+  \item \textbf{Vocabulary:} 6,690 raw tokens shrink to \textbf{4,055} after lower-casing and
+        removing punctuation. The raw count inflates because punctuation sticks to words
+        (\code{beak.} vs \code{beak}). 1,854 words occur only once, mostly typos and rare spellings
+        (e.g.\ \emph{retrices} for \emph{rectrices}).
+  \item \textbf{Noise:} 27 captions contain mis-encoded characters in place of spaces
+        (\emph{``this\,\textbf{??}bird\,\textbf{??}has''}). Lengths range from 1 to 66 words.
+  \item \textbf{Link to the vision models:} colour words dominate the captions
+        (\emph{black, white, brown, yellow}). This is why the ConvNeXt pipeline keeps colour
+        augmentation mild (Section~\ref{sec:pipeline}).
+\end{itemize}
+
+\textbf{Caption preprocessing} (implemented in the EDA, used in Milestone 2):
+(1) split the \code{description} field on newlines and strip each line;
+(2) lower-case;
+(3) replace every non-alphanumeric character with a \emph{space}, not with nothing, so that
+\emph{``this??bird''} becomes \emph{``this bird''} rather than \emph{``thisbird''};
+(4) collapse repeated whitespace;
+(5) merge the captions of a train$\leftrightarrow$train duplicate pair into one de-duplicated list
+(19 unique captions for the Pigeon Guillemot pair).
+Tokenization, a minimum word frequency and a maximum length were fixed in Milestone 2
+(Section~\ref{sec:cap}).
+
+\subsection{Duplicates, grayscale images and the split}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/eda_data_issues.png}
+\caption{Examples of the issues the pipeline fixes: the same photo in train and test (a leak),
+the same photo twice in train, and single-channel images.}
+\label{fig:issues}
+\end{figure}
+
+We detected duplicates by comparing image embeddings from \code{facebook/dinov2-base}. This finds \textbf{23 duplicate pairs}, including near-identical copies
+(re-encoded or slightly resized) that exact pixel comparison would miss. They are stored in
+\code{configs/dataset\_config.json}:
+\begin{itemize}
+  \item \textbf{train$\leftrightarrow$test (12):} the train copy is dropped, so no test image is
+        seen during training.
+  \item \textbf{train$\leftrightarrow$train (5):} one copy is dropped, so a photo does not count twice.
+  \item \textbf{test$\leftrightarrow$test (6):} kept. \textbf{The test split is never modified}, so
+        our numbers stay comparable with published results.
+\end{itemize}
+
+\textbf{Validation split.} We hold out a fixed \textbf{5 images per class (1,000 images, seed 42)}
+from train instead of an 80/20 stratified split, for three reasons: it leaves more images for
+training (about 25 per class instead of 24, which matters with so few images per species); it is
+stored in the config, so it is identical for every team member and every run; and it never
+contains an image that has a duplicate, so validation cannot leak into training. Final sizes: \textbf{4,977 train / 1,000 val / 5,794
+test}. The test split is used only for the final evaluation, never for model selection.
+
+% ================================================================== 3
+\section{Data pipeline: loading, preprocessing and augmentation}
+\label{sec:pipeline}
+
+All models load data through one function, \code{src.data.cub\_data.get\_datasets()}. It reads
+everything from \code{configs/dataset\_config.json}, so nothing is re-scanned at train time and the
+whole team gets the same split.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[node distance=4mm]
+  \node[blk, fill=soft] (hf) {Hugging Face\\\code{CUB\_train}, \code{CUB\_test}\\(cached in \code{data/hf\_cache})};
+  \node[blk, right=of hf] (dd) {\textbf{De-duplicate}\\\code{dedup="train"}\\drops 17 train ids};
+  \node[blk, right=of dd] (vs) {\textbf{Fixed val split}\\5 per class, seed 42\\$\to$ 1,000 val ids};
+  \node[blk, right=of vs] (gs) {\textbf{Grayscale fix}\\8 known ids\\$\to$ RGB (on the fly)};
+  \node[blk, right=of gs, fill=softblue] (tf) {\textbf{Transforms}\\\code{image\_transform} (train)\\\code{eval\_transform} (val, test)};
+  \node[blk, right=of tf, fill=soft] (dl) {\textbf{DataLoader}\\batches are dicts:\\\code{batch["image"]}, \code{["label"]}};
+  \foreach \a/\b in {hf/dd, dd/vs, vs/gs, gs/tf, tf/dl} \draw[arr] (\a) -- (\b);
+  \node[font=\scriptsize\itshape, text=ink2, below=1mm of vs] {\code{configs/dataset\_config.json}: duplicate pairs, grayscale ids, val ids};
+\end{tikzpicture}}
+\caption{The data pipeline. Filtering uses Hugging Face \code{select} (an index map), so no image
+is copied or re-decoded. Transforms run lazily when a row is read.}
+\end{figure}
+
+\textbf{Everything can be overridden} through the arguments of \code{get\_datasets}:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l l X@{}}
+\toprule
+Argument & Default & Effect \\
+\midrule
+\code{dedup} & \code{"train"} & \code{"none"} keeps everything; \code{"train\_test"} only removes leaks; \code{"train"} also removes train duplicates \\
+\code{fix\_grayscale} & \code{True} & convert the known single-channel images to RGB, so every tensor is $3\times H\times W$ \\
+\code{image\_transform} & \code{None} & any callable (e.g.\ a torchvision \code{Compose}) for train images \\
+\code{eval\_transform} & = \code{image\_transform} & transform for val and test images \\
+\code{cfg} & config file & a different config dict, e.g.\ another val split \\
+\bottomrule
+\end{tabularx}
+\caption{\code{get\_datasets} options. Each model passes its own transforms, defined in
+\code{src/data/transforms.py}. ResNet-18 builds its default transforms in its runner, and its
+improved config reuses the scratch CNN's (\code{"augmentation": "scratch"}).}
+\end{table}
+
+\subsection{Augmentation strategy}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l *{3}{>{\raggedright\arraybackslash}X}@{}}
+\toprule
+& \textcolor{scratch}{\textbf{Scratch CNN}} (224\,px) & \textcolor{convnext}{\textbf{ConvNeXt-T}} (448\,px) & \textcolor{resnet}{\textbf{ResNet-18}} (224\,px) \\
+\midrule
+Crop & RandomResizedCrop, scale 0.35--1 & RandomResizedCrop, scale 0.6--1 & RandomResizedCrop, scale 0.35--1 \\
+Flip & horizontal & horizontal & horizontal \\
+Photometric & TrivialAugmentWide & ColorJitter 0.2 (hue 0.05) & TrivialAugmentWide \\
+Occlusion & RandomErasing $p{=}0.1$ & RandomErasing $p{=}0.15$ & RandomErasing $p{=}0.1$ \\
+Batch mixing & CutMix / MixUp on 80\% of batches & -- & -- \\
+Eval & resize 256, centre crop 224 & resize 512, centre crop 448 & resize 256, centre crop 224 \\
+\bottomrule
+\end{tabularx}
+\caption{Train-time augmentation per model. All use ImageNet mean/std normalization. ResNet-18
+(\code{configs/fine\_tune\_all\_plus.json}) uses the scratch CNN's transforms without batch
+mixing.}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/aug_examples.png}
+\caption{Random draws of each model's train transforms on one Scissor-tailed Flycatcher. Each
+image is labelled with the transformation that was applied: the crop (share of the original image)
+and flip, then the TrivialAugmentWide operation and magnitude (scratch CNN and ResNet-18, which use
+the same transforms) or the ColorJitter brightness (B), contrast (C), saturation (S) and hue (H)
+factors (ConvNeXt). The fourth draw of each row forces RandomErasing, which normally fires on only
+10\% (scratch CNN, ResNet-18) or 15\% (ConvNeXt) of images. Only the scratch CNN mixes batches:
+the last two images show CutMix and MixUp with a second image at $\lambda = 0.6$.}
+\end{figure}
+
+\textbf{Why these choices.}
+\textbf{Horizontal flips} are safe: a bird facing left is the same species. \textbf{No vertical
+flips or large rotations}, because birds appear upright.
+\textbf{Random crops} teach the model to recognise partial views and different scales, which
+matters because the bird's size and position vary a lot.
+The \textbf{scratch model} has no prior knowledge and only about 25 images per class, so it gets
+strong, diverse augmentation (TrivialAugmentWide, aggressive crops, CutMix/MixUp) to fight
+overfitting.
+\textbf{ConvNeXt} already has good features. Colour is a key field mark (the captions confirm
+it), so it gets mild jitter and wider crops that keep the bird's details at 448\,px.
+\textbf{ResNet-18}'s default crop scale goes down to 8\% of the image, which often cuts the bird out
+entirely, so the improved config raises the minimum to 35\%. It skips CutMix/MixUp, which needs a
+long schedule to pay off and is too strong for a 30-epoch fine-tune.
+
+% ================================================================== 4
+\section{Models and training}
+
+All three models share the same data pipeline and are trained and evaluated through one CLI
+(\code{python -m src.cli train/evaluate/predict -{}-model scratch|convnext|resnet18}).
+Each training loop lives in its own package under \code{src/training/}.
+
+\subsection{CNN from scratch}
+\label{sec:scratch}
+
+\textbf{Architecture.} \code{CUBResNet} (\code{src/models/scratch\_cnn.py}) is a ResNet-18-style
+network with \textbf{11.35M parameters} (Fig.~\ref{fig:arch}). It is trained from random weights:
+no pretraining and no external data.
+
+\begin{figure}[!tbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[x=1mm,y=1mm]
+  % feature maps: height ~ spatial size, width ~ channels
+  \def\base{0}
+  \newcommand{\fmap}[6]{% x, w, h, fill, title, size
+    \draw[draw=ink2, fill=#4, rounded corners=1pt] (#1,{-#3/2}) rectangle ++(#2,#3);
+    \node[font=\scriptsize\bfseries, align=center] at ({#1+#2/2},{#3/2+4}) {#5};
+    \node[font=\tiny, text=ink2, align=center] at ({#1+#2/2},{-#3/2-3.5}) {#6};}
+  \fmap{0}{4}{40}{soft}{Input}{$3{\times}224{\times}224$}
+  \fmap{12}{7}{30}{softblue}{Stem}{$64{\times}112{\times}112$}
+  \fmap{27}{7}{22}{softblue}{Stage 1}{$64{\times}56{\times}56$}
+  \fmap{42}{10}{16}{softblue}{Stage 2}{$128{\times}28{\times}28$}
+  \fmap{60}{13}{11}{softblue}{Stage 3}{$256{\times}14{\times}14$}
+  \fmap{81}{17}{7}{softblue}{Stage 4}{$512{\times}7{\times}7$}
+  \fmap{106}{4}{18}{soft}{GAP}{512}
+  \fmap{118}{4}{18}{soft}{Dropout}{$p=0.3$}
+  \fmap{130}{4}{24}{softorange}{FC}{200 logits}
+  \foreach \a/\b in {4/12, 19/27, 34/42, 52/60, 73/81, 98/106, 110/118, 122/130} \draw[arr] (\a,0) -- (\b,0);
+  \node[font=\tiny, text=ink2, align=center] at (15.5,-25) {3$\times$ conv3$\times$3\\(first stride 2)\\+BN+ReLU};
+  \node[font=\tiny, text=ink2, align=center] at (62,-25) {each stage: 2 residual blocks, the first with stride 2\\params: 0.08M / 0.15M / 0.53M / 2.10M / 8.39M};
+  % residual block detail
+  \begin{scope}[shift={(0,-48)}]
+    \node[font=\scriptsize\bfseries, anchor=west] at (0,9) {Residual block};
+    \node[blk] (x) at (4,0) {$x$};
+    \node[blk, fill=softblue] (c1) at (24,0) {conv 3$\times$3, stride $s$\\BN, ReLU};
+    \node[blk, fill=softblue] (c2) at (52,0) {conv 3$\times$3\\BN ($\gamma$ init 0)};
+    \node[draw=ink2, circle, inner sep=1pt, font=\scriptsize] (add) at (72,0) {$+$};
+    \node[blk] (relu) at (84,0) {ReLU};
+    \node[blk, fill=soft] (sc) at (38,-11) {shortcut: identity, or conv 1$\times$1 stride $s$ + BN};
+    \draw[arr] (x) -- (c1); \draw[arr] (c1) -- (c2); \draw[arr] (c2) -- (add); \draw[arr] (add) -- (relu);
+    \draw[arr] (x) |- (sc); \draw[arr] (sc) -| (add);
+    \node[font=\tiny, text=ink2, anchor=west, align=left] at (95,0)
+      {Zero-initialising the last BN scale makes every block\\start as the identity, so the 18-layer network\\initially trains like a much shallower one.};
+  \end{scope}
+\end{tikzpicture}}
+\caption{Scratch CNN. Unlike torchvision's ResNet-18, it uses a deep stem of three 3$\times$3 convolutions
+and no max-pool. Stage 1 also downsamples, so the final map is
+$7{\times}7$ at 224\,px.}
+\label{fig:arch}
+\end{figure}
+
+\textbf{Weight initialization.}
+\begin{itemize}
+  \item \textbf{Convolutions:} Kaiming normal (\code{fan\_out}, ReLU). It keeps
+        the activation variance stable through ReLU layers, so the deep network neither explodes
+        nor vanishes at step 0.
+  \item \textbf{BatchNorm:} $\gamma = 1$, $\beta = 0$, except the \textbf{last BN of each residual
+        branch, where $\gamma = 0$}. Each block then starts as an identity
+        mapping, which makes early training stable.
+  \item \textbf{Classifier:} $\mathcal{N}(0, 0.01)$ weights and zero bias, so the first predictions
+        are nearly uniform over the 200 classes.
+\end{itemize}
+
+\textbf{Regularization} (about 25 images per class makes overfitting the main problem):
+\begin{itemize}
+  \item \textbf{Strong augmentation} (Section~\ref{sec:pipeline}), plus \textbf{CutMix}
+        or \textbf{MixUp} on 80\% of batches (50/50, $\alpha = 1.0$ / $0.2$). Labels
+        are mixed in the same proportion as the pixels.
+  \item \textbf{Label smoothing 0.1}: targets are 0.9 for the true class and
+        0.1 spread over all classes, which discourages over-confident logits.
+  \item \textbf{Dropout 0.3} before the classifier.
+  \item \textbf{Weight decay $5{\times}10^{-4}$}, applied \emph{only} to conv/linear weights, not to
+        BN parameters or biases. Decaying BN scales would only fight the
+        normalization. The value is higher than the usual $10^{-4}$ because small datasets need
+        stronger decay.
+\end{itemize}
+
+\textbf{Optimization.} SGD with Nesterov momentum 0.9, batch 32, 300 epochs. The learning rate
+follows the linear scaling rule: $0.05 \times 32/64 = 0.025$. It warms up linearly
+over 5 epochs (large steps on random weights would diverge) and then follows a cosine decay to 0
+, stepped every batch (Fig.~\ref{fig:lr}). A later grid search doubled both the peak LR and the weight decay,
+which raised test top-1 from 68.3\% to 70.9\% (Section~\ref{sec:tuning}). The rest of the report uses
+the original model.
+
+\textbf{EMA of the weights}. After every optimizer step, a second copy of the
+model is updated as
+\[
+  \theta_{\text{EMA}} \leftarrow d\,\theta_{\text{EMA}} + (1-d)\,\theta,\qquad
+  d = \min\!\Big(0.9995,\ \tfrac{1+u}{10+u}\Big),
+\]
+where $u$ is the update count. BN running statistics are averaged too. The ramp keeps the average
+from being anchored to the random initialization. With $d = 0.9995$ the average spans about
+$1/(1-d) = 2{,}000$ steps ($\approx$13 epochs), which smooths out the noise of SGD with heavy
+augmentation. Both the EMA and the raw weights are validated (with flip TTA) every 5 epochs and
+every epoch in the last 10. Both checkpoints are saved (\code{cub\_resnet.pth},
+\code{cub\_resnet\_raw.pth}).
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[node distance=3.5mm]
+  \node[blk, fill=soft] (b) {batch of 32\\(augmented)};
+  \node[blk, right=of b] (m) {CutMix / MixUp\\(80\% of batches)\\+ label smoothing};
+  \node[blk, right=of m, fill=softblue] (f) {forward\\\code{CUBResNet}};
+  \node[blk, right=of f] (l) {soft-target\\cross-entropy};
+  \node[blk, right=of l] (o) {SGD + Nesterov\\(weight decay on\\weights only)};
+  \node[blk, right=of o] (s) {LR scheduler\\warmup + cosine};
+  \node[blk, right=of s, fill=softorange] (e) {EMA update\\$d=0.9995$};
+  \foreach \a/\b in {b/m, m/f, f/l, l/o, o/s, s/e} \draw[arr] (\a) -- (\b);
+  \node[blk, below=5mm of f, xshift=18mm, fill=soft] (v) {every 5 epochs (and the last 10): validate raw + EMA weights with flip TTA, save both checkpoints};
+  \draw[arr, dashed] (e.south) |- (v.east);
+\end{tikzpicture}}
+\caption{One training step of the scratch CNN (\code{src/training/scratch/scratch\_train.py}).}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/lr_schedules.png}
+\caption{Learning-rate schedules, computed with the same factor as the training code. ConvNeXt
+(\code{fine\_tune\_all} mode, every layer trained, as in the reported model) and ResNet-18 (improved
+recipe) both train the new head 10$\times$ faster than the pretrained backbone (log scale).}
+\label{fig:lr}
+\end{figure}
+
+\subsection{Transfer learning: ConvNeXt-T}
+
+\textbf{Model.} \code{convnext\_tiny.fb\_in22k\_ft\_in1k} from \code{timm}
+(28.0M parameters), pretrained on ImageNet-22k and fine-tuned on ImageNet-1k. Its 1000-class head is
+replaced by a new, randomly initialised 200-class head. The input is \textbf{448\,px} because
+fine-grained details need resolution. This costs about 4$\times$ the compute of 224\,px.
+
+\textbf{Training loop} (\code{src/training/convnext/convnext\_train.py}):
+\begin{itemize}
+  \item \textbf{AdamW} with \textbf{two learning rates}: $5{\times}10^{-4}$
+        for the new head and $5{\times}10^{-5}$ for the pretrained backbone. The head must learn
+        from zero, while the backbone should only adapt, not forget. Weight decay is 0.05,
+        excluding norms and biases.
+  \item 2-epoch linear warmup, then cosine decay, stepped every batch. Batch 16 for 30 epochs.
+  \item Label smoothing 0.1 and stochastic depth (drop-path) 0.1.
+  \item Validation after every epoch. \textbf{The best-on-validation weights are kept} and saved
+        with their metadata (model name, image size, mode, epoch). A CSV log is rewritten every
+        epoch, so an interrupted run loses nothing.
+\end{itemize}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l X@{}}
+\toprule
+Mode (\code{-{}-mode}) & What is trained \\
+\midrule
+\code{feature\_extraction} & only the new head; the backbone is frozen (and kept in eval mode, so drop-path does not fire) \\
+\code{fine\_tune\_last\_stage} & the last ConvNeXt stage + head \\
+\code{fine\_tune\_all} & the whole network (default; used for the reported model) \\
+\code{two\_stage} & head only for \code{-{}-head-only-epochs} (default 3), then the whole network, with the head LR lowered to $1.5{\times}10^{-4}$ \\
+\bottomrule
+\end{tabularx}
+\caption{ConvNeXt training modes.}
+\end{table}
+
+The reported model was trained with \code{fine\_tune\_all} on a Kaggle T4. It reached its best
+validation accuracy of \textbf{\pct{88.6} at epoch 19} (Fig.~\ref{fig:curves}).
+
+\subsection{Transfer learning: ResNet-18}
+
+\textbf{Model.} torchvision ResNet-18 with ImageNet-1k weights. Its head is replaced by a 200-class
+linear layer (\code{src/models/transfer\_learning.py}).
+
+\textbf{Training loop.} The code is in \code{src/training/resnet18/}. Every setting comes from a
+JSON file, such as \code{configs/transfer\_learning.json}, so each run can be reproduced from its file:
+\begin{itemize}
+  \item \textbf{Modes:} \code{feature\_extraction} (head only), \code{fine\_tune\_layer4}
+        (last block + head) and \code{fine\_tune\_all}. BatchNorm layers whose parameters are all
+        frozen are kept in eval mode, so their ImageNet statistics are not overwritten.
+  \item AdamW over the trainable parameters only, plain cross-entropy, and mixed precision on CUDA.
+  \item After every epoch: train/val loss and accuracy go to a CSV log, and the checkpoint (weights,
+        optimizer state, history and config) is overwritten whenever validation accuracy improves.
+  \item \code{runner.py} builds the loaders from the shared pipeline. \code{search.py} runs grid
+        or random search over learning rate and weight decay (Section~\ref{sec:tuning}).
+\end{itemize}
+
+\textbf{Improved recipe.} The first runs used one constant learning rate, plain cross-entropy and
+light augmentation. We added the parts of the scratch CNN's recipe that also suit a pretrained
+model, as optional config keys in the same loop (the old configs behave as before), and collected
+them in \code{configs/fine\_tune\_all\_plus.json}:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l l X@{}}
+\toprule
+Setting & Value & Why \\
+\midrule
+Mode & \code{fine\_tune\_all} & a frozen ImageNet backbone caps accuracy on fine-grained species \\
+Learning rates & head $10^{-3}$, backbone $10^{-4}$ & the new head learns fast; the pretrained layers only need small corrections \\
+Schedule & 2-epoch warmup, then cosine to 0 & warmup protects the backbone from the random head's early gradients; the decay lets training settle \\
+Label smoothing & 0.1 & 200 look-alike classes; discourages over-confident logits \\
+Weight EMA & decay 0.999 (stepped per batch) & smoother weights; raw and EMA are both validated and the better one is saved \\
+Augmentation & scratch CNN transforms, no CutMix/MixUp & crops that keep the bird, more variety (Section~\ref{sec:pipeline}) \\
+Validation & flip TTA & same protocol as the test evaluation \\
+Batch, epochs & 32, 30 & AdamW, weight decay $10^{-4}$, mixed precision \\
+\bottomrule
+\end{tabularx}
+\caption{ResNet-18 improved recipe (\code{-{}-config configs/fine\_tune\_all\_plus.json}).}
+\end{table}
+
+We did not use a separate head-only first stage. The warmup and the 10$\times$ lower backbone
+learning rate already do its job. The run took about 21\,s per epoch on a Kaggle T4. Its best
+validation accuracy was \textbf{\pct{78.4}} (EMA weights, epoch 19).
+
+\subsection{Loss functions (Task 1.2)}
+\label{sec:cls-loss}
+
+All three classifiers minimise a cross-entropy over the 200 classes, $p = \operatorname{softmax}(z)$.
+They differ in the target used during training; validation and test always use the plain
+cross-entropy against the true class $y$, so the validation losses of the three models are comparable.
+With label smoothing $\varepsilon = 0.1$ the target is $\tilde{y} = (1-\varepsilon)\,\text{onehot}(y)
++ \varepsilon/200$.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X l@{}}
+\toprule
+Model & Training loss (optimised) & Validation / test loss (logged) & Checkpoint kept \\
+\midrule
+Scratch CNN & soft-target CE $-\sum_c \tilde{y}_c \log p_c$, with $\tilde{y}$ mixed by CutMix/MixUp:
+$\lambda\tilde{y}_a + (1-\lambda)\tilde{y}_b$ on 80\% of batches &
+plain CE $-\log p_y$ & best val accuracy \\
+ConvNeXt-T & soft-target CE with label smoothing 0.1 (no mixing) & plain CE $-\log p_y$ & best val accuracy \\
+ResNet-18 (plus) & CE with label smoothing 0.1 (\code{nn.CrossEntropyLoss}) & plain CE $-\log p_y$ & best val accuracy (raw or EMA) \\
+\bottomrule
+\end{tabularx}
+\caption{Final loss functions of the three classifiers. Each run's CSV logs \code{train\_loss}
+(the training loss above) and \code{val\_loss} (plain CE) per epoch, plus top-1/top-5 accuracy.}
+\label{tab:cls-loss}
+\end{table}
+
+% ================================================================== 5
+\section{Experiments and results}
+
+\subsection{Training curves}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/training_curves.png}
+\caption{Validation accuracy (top) and losses (bottom) per epoch. Left: the 30-epoch transfer
+runs. Right: the 300-epoch scratch run, on the same accuracy scale. ConvNeXt (\code{fine\_tune\_all})
+passes 80\% by epoch 3 and plateaus at about 88\%. The fine-tuned ResNet-18 (improved recipe, EMA
+weights) passes 70\% by epoch 4 and plateaus at about 78\% from epoch 16. The dotted line is the
+default \code{feature\_extraction} config (5 epochs, batch 8, LR $10^{-3}$, no TTA). The scratch
+curve is the \emph{tuned} run of Section~\ref{sec:tuning} (validated every 5 epochs): it needs about
+200 epochs to reach 70\%. The bottom-left panel has no ResNet-18 curves: that run was logged to the
+console before per-epoch losses were added. For ConvNeXt and the scratch CNN, the validation loss
+stays below the training loss because training uses label smoothing and augmentation (plus
+drop-path for ConvNeXt, CutMix/MixUp for the scratch CNN), and validation uses none of them.}
+\label{fig:curves}
+\end{figure}
+
+The per-epoch log of the reported scratch model (68.3\%) was printed during the Kaggle run but
+not saved. The scratch curve above therefore comes from the tuned retraining, which has the same
+architecture and recipe and only a higher learning rate and weight decay. Transfer learning
+reaches in 2--4 epochs what the scratch CNN reaches after about 200.
+
+\subsection{Evaluation metrics}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l X@{}}
+\toprule
+Metric & What it measures \\
+\midrule
+Top-1 accuracy & share of test images whose highest-scoring class is correct; the headline number \\
+Top-5 accuracy & the true class is among the 5 highest scores. Shows whether errors are ``near misses'' among similar species \\
+Mean per-class accuracy & accuracy averaged over the 200 species, so a small test class counts as much as a big one (the test set is imbalanced) \\
+Macro F1 & per-class harmonic mean of precision and recall, averaged over classes; also penalises predicting a class too often \\
+NLL & mean negative log-probability of the true class; rewards confident correct and punishes confident wrong predictions \\
+ECE & expected calibration error over 15 confidence bins: the gap between stated confidence and actual accuracy (0 = perfectly calibrated) \\
+\bottomrule
+\end{tabularx}
+\caption{Metrics. All are computed on the full official test split (5,794 images).}
+\end{table}
+
+\subsection{Scratch vs.\ transfer learning}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+Model & Params & Input & Top-1 & +flip TTA & Top-5 & Class acc. & Macro F1 & NLL & ECE \\
+\midrule
+\textcolor{scratch}{\textbf{Scratch CNN}} & 11.3M & 224 & 68.3 & 68.7 & 87.8 & 68.5 & 68.0 & 1.633 & 0.231 \\
+\textcolor{resnet}{\textbf{ResNet-18}} (fine-tuned) & 11.3M & 224 & 76.3 & 77.4 & 93.7 & 76.5 & 76.2 & 1.015 & \textbf{0.134} \\
+\textcolor{convnext}{\textbf{ConvNeXt-T}} & 28.0M & 448 & \textbf{89.1} & 89.0 & \textbf{98.0} & \textbf{89.2} & \textbf{89.0} & \textbf{0.591} & 0.146 \\
+\bottomrule
+\end{tabular}
+\caption{Test-set results (\%, except NLL and ECE). The scratch numbers use the raw (non-EMA)
+checkpoint. The ResNet-18 numbers (EMA weights, improved recipe) are computed from its test
+logits with the same code as the other two models; its logits were exported separately and
+checked to cover the same test images in the same order.
+Inference speed on a T4 (fp16, batch 32): 1,305 img/s for
+the scratch CNN vs.\ 151 img/s for ConvNeXt.}
+\label{tab:results}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\linewidth]{figures/bench_metrics.png}
+\caption{The three models on the same 5,794 test images (no TTA).}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/bench_per_class_calibration.png}
+\caption{Left: per-species accuracy of each transfer model against the scratch CNN (one point
+per species and model). ConvNeXt is better on 192 species, worse on 2 and equal on 6. ResNet-18 is
+better on 148, worse on 35 and equal on 17. Right: reliability diagram. All three models are
+\emph{under}-confident (above the diagonal), as expected from label smoothing and, for the scratch
+model, CutMix/MixUp. ResNet-18 is closest to the diagonal.}
+\label{fig:calibration}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/resnet18_results.png}
+\caption{ResNet-18 with the improved recipe. Left: validation accuracy of the raw and EMA weights.
+The EMA is up to 7.6 points ahead early in training (epoch 4) and ends 0.8 points ahead. Right: test
+metrics without TTA, as in Table~\ref{tab:results}, plus the frozen-backbone (feature-extraction)
+run, for which only top-1 exists.}
+\label{fig:resnet18}
+\end{figure}
+
+\textbf{Findings.}
+\begin{itemize}
+  \item \textbf{Transfer wins by +20.8 points} of top-1 (95\% bootstrap CI 19.7--22.0). On the
+        same images, ConvNeXt alone is right on 1,318 and the scratch CNN alone on 111 (McNemar
+        $p \approx 10^{-262}$). Both are right on 3,845 and both wrong on 520.
+  \item \textbf{The scratch CNN is a solid baseline.} 68.3\% top-1 and 87.8\% top-5 from only
+        about 25 images per class, with no external data. Its top-5 is far above its top-1, so many
+        of its errors are near misses.
+  \item \textbf{Error types differ.} 61.5\% of ConvNeXt's errors stay within the same bird family
+        (e.g.\ American Crow $\to$ Fish Crow, Elegant $\to$ Caspian Tern), against 36.7\% for the
+        scratch CNN. ConvNeXt fails mostly on genuinely hard fine-grained pairs. The scratch model
+        also confuses species from different families.
+  \item \textbf{Hardest families for both models:} gulls (49\% $\to$ 72\% mean class accuracy),
+        terns (51\% $\to$ 72\%) and flycatchers (59\% $\to$ 78\%). These are species that differ in
+        subtle plumage details. Woodpeckers are easiest (88\% $\to$ 98\%).
+  \item \textbf{The ordering is significant at every step.} ResNet-18 beats the scratch CNN by
+        +8.0 points top-1 (95\% bootstrap CI 7.0--9.2; ResNet-18 alone right on 806 images, the
+        scratch CNN alone on 340, McNemar $p \approx 10^{-43}$). ConvNeXt beats ResNet-18 by +12.8
+        (CI 11.8--13.8; 850 vs.\ 109 images, $p \approx 10^{-142}$). ResNet-18 is not uniformly
+        better than the scratch CNN, though: the scratch model wins on 35 species, while ConvNeXt
+        loses only 2 (Fig.~\ref{fig:calibration}).
+  \item \textbf{Flip TTA} adds +0.4 points to the scratch CNN, +1.1 to ResNet-18 and nothing to ConvNeXt.
+  \item \textbf{The ConvNeXt comparison changes three things at once}: pretraining (ImageNet-22k),
+        architecture (ConvNeXt vs.\ ResNet-style) and resolution (448 vs.\ 224\,px). The gap is
+        their combined effect.
+  \item \textbf{ResNet-18 isolates pretraining much better.} It has the same parameter count,
+        the same 224\,px input and a similar ResNet-style body as the scratch CNN, and the improved
+        recipe shares its augmentation, schedule shape, label smoothing and EMA. With flip TTA,
+        fine-tuned ResNet-18 beats the scratch CNN by \textbf{+8.7 points} top-1 (77.4 vs.\ 68.7),
+        +6.2 top-5 and +8.7 mean class accuracy (Fig.~\ref{fig:resnet18}). The remaining differences
+        are the stem, CutMix/MixUp and the schedule length (30 vs.\ 300 epochs), and if anything they
+        favour the scratch model. So ImageNet-1k pretraining is worth roughly 9 points here.
+        The rest of ConvNeXt's lead (another 11.6 points) comes from the stronger backbone,
+        ImageNet-22k pretraining and 448\,px input together.
+  \item \textbf{Freezing, not pretraining, was the problem.} The same ResNet-18 with a frozen backbone
+        reaches 67.0\% (TTA), below the scratch CNN. Fine-tuning every layer adds +10.5 points.
+        Pretrained features need to adapt to the subtle differences between bird species.
+  \item \textbf{ResNet-18's hardest classes} are the same families as for the other two models:
+        California Gull (20\%), American Crow (30\%), Long-tailed Jaeger and Common Tern (33\%),
+        then Western Wood-Pewee, Pomarine Jaeger, Elegant Tern and Acadian Flycatcher (37--41\%).
+\end{itemize}
+
+\subsection{Comparison with published results}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{figures/bench_published.png}
+\caption{Top-1 on the CUB-200-2011 test split. Our models are coloured; published results
+are gray. All are trained without bounding
+boxes or part annotations.}
+\label{fig:published-ref}
+\end{figure}
+
+\textbf{How the comparison was done.} All numbers use the same official 5,994/5,794 split and
+the same metric (top-1 on the full test set). The published numbers are taken from the papers. We
+did not re-run those models. Differences to keep in mind:
+(1) we train on 4,977 images (val held out and duplicates removed), while papers usually train on all 5,994;
+(2) published methods add fine-grained machinery (part localisation in NTS-Net, attention cropping
+in WS-DAN, part selection in TransFG) on top of a backbone, while ours is a plain fine-tuned
+classifier;
+(3) like every ImageNet-pretrained model, ConvNeXt may have seen some CUB images during pretraining,
+because the CUB authors note an overlap with ImageNet. This can slightly favour transfer models over
+the scratch CNN.
+With these caveats, plain ConvNeXt-T fine-tuning (89.1\%) beats the classic fine-grained methods
+(B-CNN, NTS-Net) and is close to WS-DAN, showing how much stronger modern pretrained backbones
+have become. Our ResNet-18 (76.3\%) sits below the published ResNet-50 at 448\,px (84.5\%), as
+expected from a smaller backbone at half the resolution. Published results trained from scratch on CUB are rare, because almost all work
+starts from ImageNet, so our scratch baseline has no direct published equivalent.
+
+% ================================================================== 6
+\section{Explainability: Grad-CAM}
+
+\code{src/visualization/gradcam.py} implements Grad-CAM with hooks on the last
+convolutional stage (scratch: \code{stage4}, a $7{\times}7$ map at 224\,px; ResNet-18: \code{layer4}, also $7{\times}7$; ConvNeXt: the last
+stage, $14{\times}14$ at 448\,px). The gradients of the class score are averaged per channel and
+used to weight the activation maps. The weighted sum goes through a ReLU and is upsampled to the
+image. The CLI exposes it as
+\code{python -m src.cli gradcam -{}-model convnext -{}-image bird.jpg}. The images below were drawn at
+random (fixed seed) from each outcome group, not cherry-picked. Unimportant regions are faded and
+the hottest region is outlined.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/gradcam_samples.png}
+\caption{Grad-CAM for the predicted class and, when the prediction is wrong, for the true class.
+Rows are chosen by the scratch CNN and ConvNeXt outcomes: both correct, only ConvNeXt correct,
+and both wrong. ResNet-18 is shown on the same images.}
+\label{fig:gradcam}
+\end{figure}
+
+\textbf{Analysis.}
+\begin{itemize}
+  \item \textbf{Parakeet Auklet (both correct).} ConvNeXt (96\% confident) looks almost only at
+        the \emph{stubby orange bill}, the field mark of this species. The scratch CNN (59\%)
+        spreads attention over the head and the whole body: it is right, but uses coarser evidence.
+  \item \textbf{Brown Creeper (only ConvNeXt correct).} The scratch CNN predicts House Sparrow
+        with only 13\%. Its maps for the predicted and the true class cover \emph{the same region},
+        the whole bird. It looked at the right place but could not resolve the detail, a typical
+        low-resolution, from-scratch failure. ConvNeXt (76\%) focuses on the streaked back and
+        the tail tip, the creeper's stiff tail.
+  \item \textbf{Rusty Blackbird (both wrong).} The scratch CNN's map sits on the \emph{rocks}, the
+        background, so its prediction (Boat-tailed Grackle, 6\%) is close to a guess. ConvNeXt
+        predicts Brewer's Blackbird (41\%), a near-identical species, while looking at the body. Its
+        true-class map moves to the head and eye, the part that separates the two species.
+        This is a fine-grained confusion, not a failure to find the bird.
+  \item \textbf{ResNet-18 sits between the two.} On the Auklet it is right with 89\% and looks
+        at the body and head, more compact than the scratch CNN but not on the bill like ConvNeXt.
+        On the Brown Creeper it is right, but only with 14\%, and its map lies on the \emph{mossy
+        rock} below the bird: a correct answer without visible evidence on the bird, so not one
+        to trust. On the Rusty Blackbird it predicts Clark's Nutcracker (16\%) from the rocks and
+        the lower body, while its true-class map does cover the bird.
+\end{itemize}
+Overall, ConvNeXt's maps are more compact and sit on diagnostic parts. The scratch
+model's maps are broader and occasionally land on background. This matches its higher share of
+cross-family errors. ResNet-18 is in between, and like the scratch CNN it sometimes relies on
+background. Note that ConvNeXt's maps are naturally sharper, because its feature map has
+4$\times$ more cells than those of the two 224\,px models. The comparison is about \emph{where} the maps point.
+
+% ================================================================== 7
+\section{Hyperparameter tuning}
+\label{sec:tuning}
+
+Grid and random search are implemented for all three models, through
+\code{python -m src.cli search -{}-model ... -{}-method grid|random}. Each trial is a full,
+shortened training run scored on the validation set. A summary CSV is written after every trial,
+and the best checkpoint is promoted to the model's default path.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Model & Search space & Trials (grid) & Epochs / trial \\
+\midrule
+Scratch CNN & peak LR \{0.05, 0.025, 0.0125\} $\times$ weight decay \{5e-4, 1e-3\} & 6 & 30 \\
+ConvNeXt-T & head LR \{1e-3, 5e-4, 2.5e-4\} $\times$ backbone LR \{1e-4, 5e-5\} & 6 & 5 \\
+ResNet-18 & LR \{1e-3, 3e-4, 1e-4\} $\times$ weight decay \{0, 1e-4\} & 6 & from config \\
+\bottomrule
+\end{tabular}
+\caption{Search spaces. Random search samples trials from the same grid (\code{-{}-max-trials}).}
+\end{table}
+
+\subsection{Scratch CNN: grid search and retraining}
+
+The scratch CNN reported in the rest of this report (68.3\% top-1) was trained with hand-picked
+values: peak LR 0.025 at batch 32 and weight decay $5{\times}10^{-4}$. A grid search over the
+6 combinations in the table above (30 epochs per trial, everything else unchanged) ranked
+\textbf{peak LR 0.05 with weight decay $10^{-3}$} first. We retrained the full 300-epoch schedule
+with these two values and the same seed, architecture, augmentation, CutMix/MixUp, label smoothing
+and EMA. Only the two tuned values changed. The original 68.3\% model was evaluated with its raw
+weights and the tuned one with its EMA weights. At the end of training the two are within 0.1 points
+of each other on validation (71.4\% vs.\ 71.5\%), so the gain comes from the hyperparameters, not
+from the switch to EMA.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Scratch CNN & Peak LR & Weight decay & Best EMA val & Top-1 & Top-5 & Mean class acc. & NLL \\
+\midrule
+Before tuning & 0.025 & $5{\times}10^{-4}$ & 68.5 & 68.3 & 87.8 & 68.5 & 1.633 \\
+After tuning  & 0.05  & $10^{-3}$          & 72.6 & \textbf{70.9} & \textbf{89.6} & \textbf{71.0} & \textbf{1.460} \\
+\midrule
+Change & $\times 2$ & $\times 2$ & +4.1 & +2.6 & +1.8 & +2.5 & $-0.17$ \\
+\bottomrule
+\end{tabular}
+\caption{Scratch CNN before and after tuning. Best EMA val is the best validation accuracy of the EMA
+weights during training; the other columns are on the test split, no TTA. The original model is the raw
+checkpoint, the tuned one the EMA checkpoint (by epoch 300 the two are within 0.1 points on
+validation, Fig.~\ref{fig:scratch-tuning}).}
+\label{tab:scratch-tuning}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/scratch_tuning.png}
+\caption{Left: validation accuracy of the tuned scratch CNN (every 5 epochs, and every epoch in the
+last 10). The shaded band is the 5-epoch warmup. Right: test metrics of the original and tuned
+models.}
+\label{fig:scratch-tuning}
+\end{figure}
+
+\textbf{Why it helped.} The two values move in the same direction: both regularize more. With about
+25 images per class, overfitting is the main problem (Section~\ref{sec:pipeline}). A higher learning
+rate adds more SGD noise, and the larger steps keep the weights out of sharp minima. A larger weight
+decay keeps the weights smaller. The tuned model is better on every metric, and its test NLL drops
+from 1.63 to 1.46. So the predicted probabilities improved too, not only the top-1 decisions.
+
+\textbf{What the curves show.} The EMA weights lead the raw weights by up to 17 points in the middle
+of training (56.3\% vs.\ 39.3\% at epoch 120). The large learning rate makes the raw weights noisy,
+and the average smooths that noise out. The gap closes as the cosine schedule takes the learning rate
+to zero: from epoch 280 on, raw and EMA are within 0.3 points of each other. The best EMA validation
+accuracy (72.6\%) is at epoch 265, and the final weights score 71.5\%, so 300 epochs are enough and
+longer training would not help. The training loss stays above the validation loss (2.13 vs.\ 1.51 at
+the end) because training uses CutMix/MixUp and label smoothing.
+
+\textbf{Caveats.} The winner is at the edge of the grid: the highest learning rate and the highest
+weight decay we tried. The optimum may lie further out, so the next search should extend both
+ranges (for example LR 0.1, weight decay $2{\times}10^{-3}$). The search ranked trials after only
+30 of the 300 epochs, and each setting was trained with a single seed, so part of the +2.6 points
+may be run-to-run variance. The repository now uses the tuned values by default
+(\code{PEAK\_LR\_AT\_64 = 0.1}, i.e.\ 0.05 at batch 32, and \code{WEIGHT\_DECAY = 1e-3}). All other
+scratch numbers in this report (Table~\ref{tab:results}, the figures, Grad-CAM) are for the original
+68.3\% model, which was also used for the transfer-learning comparison.
+
+
+% ################################################################## MILESTONE 2
+\milestone{Milestone 2: Colorization and Captioning}
+
+% ================================================================== encoder
+\section{The shared encoder: why ConvNeXt-T}
+\label{sec:encoder}
+
+Milestone 1 left the choice of the Milestone 2 encoder open between the three classifiers. We chose
+the fine-tuned \textbf{ConvNeXt-T} (\code{checkpoints/convnext\_tiny\_448.pt}) for both tasks:
+\begin{itemize}
+  \item \textbf{It has the best features.} 89.1\% top-1 against 76.3\% (ResNet-18) and 68.3\%
+        (scratch CNN), and its Grad-CAM maps sit on diagnostic parts (bill, wing pattern, eye ring),
+        which are exactly what the captions describe (Section~\ref{sec:pipeline}).
+  \item \textbf{It gives a rich spatial grid.} At 448\,px its last stage is a $14{\times}14$ map,
+        i.e.\ 196 visual tokens of 768 dimensions for the caption decoder to attend to, four times
+        more cells than the $7{\times}7$ maps of the two 224\,px models.
+  \item \textbf{Its four stages give U-Net skip connections at four scales} (strides 4, 8, 16
+        and 32), which colorization needs to keep edges sharp.
+  \item \textbf{Its cost is manageable.} ConvNeXt is 8.6$\times$ slower than the scratch CNN, but the
+        captioning encoder is frozen, so its features are computed once and cached
+        (Section~\ref{sec:cap-train}); colorization runs it at 256\,px.
+\end{itemize}
+Both Milestone 2 notebooks check that the encoder really holds our CUB weights: the loading is
+strict, and two weight tensors are compared with the checkpoint (both identical). The classification
+head (pooling, norm, linear layer) is dropped; only the stem and the four stages are kept.
+
+\begin{figure}[H]
+\centering
+\includegraphics[page=1,width=\linewidth]{diagrams/convnext_colorization.pdf}
+\caption{ConvNeXt-T as trained in Milestone 1. The classification head (red box) is dropped when
+the network is reused as the encoder of Tasks 2.1 and 2.2.}
+\label{fig:convnext}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[page=2,width=\linewidth]{diagrams/convnext_colorization.pdf}
+\caption{Inside ConvNeXt: the residual block (repeated 18 times), the ``patchify'' stem and the
+downsampling layer between stages.}
+\end{figure}
+
+% ================================================================== colorization
+\section{Task 2.1: Image colorization}
+\label{sec:color}
+
+\subsection{Data: grayscale/colour pairs in Lab space}
+
+Every CUB image provides its own training pair, as the project description suggests. We work in the
+\textbf{CIE Lab} colour space instead of RGB: the lightness channel $L$ \emph{is} the grayscale image,
+so the model receives $L$ and only has to predict the two colour channels $a$ and $b$. The output
+is then recombined with the untouched input $L$, so the colorized image keeps every detail of the
+original lightness by construction.
+\begin{itemize}
+  \item \textbf{Scaling:} $L \in [0,100]$ is divided by 100 (input); $a,b \in [-110,110]$ are divided
+        by 110 (target), so the target lies in $[-1,1]$ and matches a \code{tanh} output.
+  \item \textbf{Splits:} the same 4,977 / 1,000 / 5,794 split as classification (duplicates
+        removed, Section~\ref{sec:pipeline}). The 8 grayscale CUB images (4 train, 4 test) are
+        \emph{left out}: their true colour is unknown, so they cannot be targets. The test set
+        therefore has 5,790 images.
+  \item \textbf{Augmentation:} only geometric (RandomResizedCrop to 256\,px with scale 0.6--1,
+        horizontal flip). \textbf{No colour jitter}: it would change the target colours the model must
+        learn. Evaluation uses resize + centre crop.
+\end{itemize}
+
+\subsection{Model: a U-Net around the ConvNeXt encoder}
+
+\begin{figure}[H]
+\centering
+\includegraphics[page=3,width=\linewidth]{diagrams/convnext_colorization.pdf}
+\caption{Colorization U-Net (\code{src/models/colorization\_unet.py}). Orange: ConvNeXt-T layers
+initialised from our CUB classifier. Green: new layers trained here. Dashed arrows: skip
+connections (copy and concatenate). Shapes are for a $256{\times}256$ input.}
+\label{fig:unet}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Encoder.} The grayscale $L$ is repeated to three channels and normalised with the
+        ImageNet statistics the classifier was trained with, then passed through the ConvNeXt stem
+        and its four stages. The bottleneck is $768{\times}8{\times}8$.
+  \item \textbf{Decoder.} Five up blocks (Fig.~\ref{fig:upblock}): bilinear upsampling $\times 2$,
+        concatenation with the encoder features of the same size, then two
+        3$\times$3 conv--BatchNorm--ReLU layers. Channels go 384, 192, 96, 64, 32.
+  \item \textbf{A full-resolution branch.} ConvNeXt's stem jumps straight to $H/4$, so the encoder
+        has no features at $H/2$ and $H$. Two small conv layers on $L$ provide them
+        ($32{\times}256{\times}256$ and $64{\times}128{\times}128$), which gives the last two up
+        blocks sharp edges to align the colours with.
+  \item \textbf{Output.} A 1$\times$1 convolution to 2 channels and \code{tanh} give $ab$ in $[-1,1]$.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[page=4,width=\linewidth]{diagrams/convnext_colorization.pdf}
+\caption{Building the pairs, the up block, and the training phases.}
+\label{fig:upblock}
+\end{figure}
+
+\subsection{Training and the two losses}
+
+The training loop is \code{src/training/colorization/colorization\_train.py}; both runs use
+identical settings and differ only in the loss.
+\begin{itemize}
+  \item \textbf{Two phases.} Epochs 1--3: the encoder is \emph{frozen} (and kept in eval mode, so
+        drop-path does not fire) and only the new layers learn, so the random decoder cannot send
+        large gradients into the pretrained encoder. Epochs 4--20: everything learns.
+  \item \textbf{Two learning rates.} AdamW, $10^{-4}$ for the new layers and $10^{-5}$ for the
+        encoder (only small corrections), weight decay $10^{-4}$, cosine decay over 20 epochs,
+        batch 32, mixed precision, 256\,px.
+  \item \textbf{Loss 1: L1 on $ab$.} L1 instead of MSE: MSE punishes large errors quadratically, so
+        an uncertain model hedges towards the mean colour and paints dull, brownish birds. The
+        checkpoint with the best validation PSNR is kept.
+  \item \textbf{Loss 2: L1 + GAN (Pix2Pix).} A PatchGAN discriminator
+        (\code{src/models/patch\_discriminator.py}) sees the grayscale $L$ stacked with a colouring
+        and scores each $70{\times}70$ patch as real or fake ($30{\times}30$ scores for a 256\,px
+        image). The U-Net is trained on $\text{L1} + 0.01 \times \text{adversarial loss}$ (the
+        Pix2Pix ratio of 100:1), which pushes it towards vivid, plausible colours instead of safe
+        averages. The discriminator uses Adam ($2{\times}10^{-4}$, $\beta_1=0.5$). The \emph{last}
+        epoch is kept: PSNR rewards dull colours, so selecting the GAN by PSNR would undo its
+        purpose.
+\end{itemize}
+The CLI switches between the two with \code{-{}-loss l1|gan}. Table~\ref{tab:color-loss} lists
+every loss that is optimised or logged. $G$ is the U-Net, $D$ the PatchGAN, $\hat{ab} = G(L)$, and
+$\text{BCE}(s, t)$ the binary cross-entropy on logits, averaged over the $30{\times}30$ patch scores.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l l >{\raggedright\arraybackslash}X@{}}
+\toprule
+Run & Loss & Definition \\
+\midrule
+L1 (final model) & U-Net, train and val & $\mathcal{L}_{L1} = \operatorname{mean}\,|\hat{ab} - ab|$ (model scale, $ab/110$) \\
+\midrule
+L1 + GAN & U-Net (optimised) & $\mathcal{L}_G = \mathcal{L}_{L1} + 0.01\,\mathcal{L}_{adv}$ \\
+ & adversarial (\code{adv}) & $\mathcal{L}_{adv} = \text{BCE}\big(D(L,\hat{ab}),\,1\big)$: the U-Net is rewarded when $D$ calls its colours real \\
+ & discriminator (\code{disc}) & $\mathcal{L}_D = \tfrac12\big[\text{BCE}(D(L,ab),1) + \text{BCE}(D(L,\hat{ab}),0)\big]$, Adam, separate step \\
+ & validation & $\mathcal{L}_{L1}$ only (plus PSNR and MAE); no adversarial term \\
+\bottomrule
+\end{tabularx}
+\caption{Colorization losses (\code{src/training/colorization/colorization\_train.py}). The CSV log has
+one column per loss: train \code{l1}, \code{adv}, \code{disc} (0 for the L1 run) and \code{val\_l1},
+next to \code{val\_psnr} and \code{val\_mae}.}
+\label{tab:color-loss}
+\end{table}
+
+\subsection{Metrics}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l X@{}}
+\toprule
+Metric & What it measures \\
+\midrule
+PSNR (dB) & peak signal-to-noise ratio of the final RGB image against the original,
+$10\log_{10}(1/\text{MSE})$ with pixels in $[0,1]$. Higher is better. Because it is based on the
+squared error, it favours cautious, desaturated colours \\
+MAE (0--255) & mean absolute error per pixel and channel of the RGB image. Lower is better \\
+L1 ($ab$) & the training loss: mean $|ab_{\text{pred}} - ab_{\text{true}}|$ in model scale \\
+\bottomrule
+\end{tabularx}
+\caption{Colorization metrics (\code{src/evaluation/colorization\_metrics.py}), averaged over images.}
+\end{table}
+
+A reference point is needed to read these numbers: the \textbf{grayscale reference} outputs the
+input $L$ with $a=b=0$, i.e.\ it does not colour at all. Because most of the image's information is in
+$L$, even this scores a high PSNR; a model is only useful if it beats it.
+
+\subsection{Results}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Test set (5,790 images, 256\,px) & Saved epoch & Val PSNR & Test PSNR (dB) $\uparrow$ & Test MAE $\downarrow$ & L1 ($ab$) $\downarrow$ \\
+\midrule
+Grayscale reference ($a=b=0$) & -- & -- & 22.61 & 14.97 & 0.103 \\
+U-Net, L1 loss & 16 (best val PSNR) & 24.95 & \textbf{24.74} & \textbf{10.96} & \textbf{0.073} \\
+U-Net, L1 + GAN loss & 20 (last) & 23.28 & 23.09 & 12.95 & 0.085 \\
+\bottomrule
+\end{tabular}
+\caption{Colorization results on the test split. Validation PSNR is stored in each checkpoint; the
+test metrics were computed with the repository's evaluation code on the saved checkpoints.}
+\label{tab:color}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\linewidth]{figures/colorization_samples.png}
+\caption{Five random test images (seed 0, not cherry-picked): the grayscale input, both models, and
+the original.}
+\label{fig:color-samples}
+\end{figure}
+
+\textbf{Findings.}
+\begin{itemize}
+  \item \textbf{Both models beat the grayscale reference.} The L1 model gains \textbf{+2.1\,dB} PSNR and
+        lowers MAE by 27\% (10.96 vs.\ 14.97). The test PSNR (24.74) is close to the validation PSNR
+        (24.95), so the model selection did not overfit the validation set.
+  \item \textbf{The L1 model is right but cautious.} It finds the correct colour \emph{families}: green
+        foliage, blue water, the indigo bunting's blue, the green jay's yellow-green
+        (Fig.~\ref{fig:color-samples}). But its colours are paler than the truth: when a bird could be
+        several colours, L1 is minimised by an in-between, desaturated value.
+  \item \textbf{The GAN loss makes the colours vivid, not more correct.} The GAN variant scores
+        between the two (+0.5\,dB over grayscale). Its images are more saturated, but it also invents
+        colours that are not there: a pink breast on the shrike, an orange face on the tern, coloured halos
+        along the bird's outline and blotches in plain backgrounds. PSNR punishes a confident wrong
+        colour more than a pale one, so it ranks the GAN lower; by eye it looks livelier but less faithful.
+        With a GAN weight of only 0.01, a longer schedule or a tuned weight might reduce the artefacts.
+  \item \textbf{Hard cases} are birds whose colour is not predictable from shape and texture: the
+        indigo bunting's saturated blue becomes greyish blue (L1) or purple-grey (GAN). Grayscale removes
+        exactly the evidence needed, so the model falls back on what is typical for similar-looking birds.
+\end{itemize}
+
+\textbf{Training curves.} Both runs were repeated on Kaggle with MLflow tracking
+(\code{notebooks/colorization\_mlflow\_kaggle.ipynb}, Section~\ref{sec:tracking}). With the same code
+and seed they reproduced Table~\ref{tab:color} exactly (test PSNR 24.74 and 23.09\,dB, MAE 10.96 and
+12.95); Fig.~\ref{fig:color-curves} shows their per-epoch logs.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/colorization_curves.png}
+\caption{Colorization training curves (per-epoch logs, also in MLflow). Shaded: epochs 1--3 with the
+encoder frozen. The grayscale reference line is its \emph{test} PSNR, for orientation.
+\code{python -m src.visualization.colorization\_curves}.}
+\label{fig:color-curves}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{The frozen phase works as intended.} In epochs 1--3 only the decoder learns, and the L1
+        model already reaches 24.16\,dB. Unfreezing the encoder at epoch 4 adds another 0.8\,dB (24.95 at
+        epoch 16), so fine-tuning the encoder does help; it costs 25\% more time per epoch (90\,s vs.\
+        112\,s). The validation loss did not jump when the encoder was unfrozen, so the warm-up protected
+        the pretrained weights as intended.
+  \item \textbf{The L1 model converged without overfitting.} Validation L1 flattens at 0.071 from epoch
+        15 while training L1 keeps falling (0.066 at epoch 20), but the validation loss never rises. The
+        saved epoch 16 and the last epoch differ by 0.01\,dB, so longer training would not help.
+  \item \textbf{The GAN run is noisy.} Its validation PSNR swings by up to 1.5\,dB from one epoch to the
+        next (21.96--23.53\,dB) and is at grayscale level in five epochs: the adversarial term keeps pushing
+        the U-Net towards different bold colourings. Its training L1 also stays higher (0.080 vs.\ 0.066):
+        the GAN trades L1 accuracy for vividness, as intended. Keeping its \emph{last} epoch was therefore a
+        matter of chance; any epoch from 13 on would have been similar.
+  \item \textbf{The GAN stayed balanced until the last epochs.} A discriminator that only guesses has
+        loss $\ln 2 = 0.693$; one that always wins drives its loss to 0 and the U-Net's adversarial loss up.
+        Ours stayed between 0.51 and 0.59 for epochs 2--19 (slightly ahead, as usual), and neither loss
+        collapsed. In the last three epochs the discriminator pulled ahead (0.55 $\to$ 0.46, adversarial
+        loss 1.19 $\to$ 1.56). The cause is the schedule: the U-Net's learning rate follows a cosine decay
+        towards 0, while the discriminator keeps a constant $2{\times}10^{-4}$, so at the end only the
+        discriminator is still learning. Decaying both learning rates together would fix this.
+\end{itemize}
+
+% ================================================================== captioning
+\section{Task 2.2: Image captioning}
+\label{sec:cap}
+
+\subsection{Caption preprocessing and vocabulary}
+
+Milestone 1 analysed the captions (Section 2); a dedicated audit
+(\code{notebooks/caption\_audit.ipynb}) turned every flaw it found into one rule in
+\code{src/data/captions.py}:
+\begin{enumerate}
+  \item \textbf{Split} the \code{description} field on newlines. It ends with a newline, so a plain
+        \code{split("\textbackslash n")} would create an 11th, empty caption.
+  \item \textbf{Clean}: lower-case; mis-encoded characters become a \emph{space} (never nothing, so
+        \emph{``this??bird''} becomes \emph{``this bird''}); punctuation becomes a space; apostrophes are
+        dropped (\emph{bird's} $\to$ \emph{birds}, no stray \emph{s} token); \emph{\&} $\to$ \emph{and}.
+  \item \textbf{One spelling per word} (\emph{gray} $\to$ \emph{grey}, \emph{retrices} $\to$
+        \emph{rectrices}, \dots) and a split of an \emph{a} glued to the next word (\emph{agrey} $\to$
+        \emph{a grey}), so the model does not split probability between variants. Applied to training
+        targets and test references alike.
+  \item \textbf{Training targets only}: repeated captions of the same image and captions under 3 words
+        (e.g.\ the single word \emph{``this''}) are dropped; captions are cut at \textbf{25 words}
+        (95\% of captions are shorter). A train$\leftrightarrow$train duplicate pair keeps one image with
+        the captions of both copies. The val/test references are cleaned the same way but never
+        dropped or cut.
+  \item \textbf{Vocabulary from the training captions only}: words seen at least \textbf{5 times}, plus
+        \code{<pad>}, \code{<unk>}, \code{<bos>}, \code{<eos>}: $|V| = $ \textbf{1,142}. It covers more
+        than 99\% of the word occurrences in the test captions. Building it from train only avoids
+        leaking held-out words into the model; rarer words (mostly typos) become \code{<unk>}.
+\end{enumerate}
+Result: 49,285 training (image, caption) pairs from 4,977 images; 1,000 val and 5,794 test images
+with all 10 references each.
+
+\subsection{Model: frozen ConvNeXt + Transformer decoder}
+
+Task 2.2 asks to \emph{freeze the visual encoder, map its latent space into a decoder and generate
+captions autoregressively}. Our model does exactly that (\code{src/models/caption\_transformer.py}):
+
+\begin{figure}[H]
+\centering
+\includegraphics[page=1,width=\linewidth]{diagrams/convnext_captioning.pdf}
+\caption{Captioning model. The frozen encoder produces 196 visual tokens; the bridge maps them into
+the decoder's width; the decoder generates the caption word by word, attending to the tokens.}
+\label{fig:cap-arch}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Frozen encoder.} ConvNeXt-T at 448\,px, without pooling and head: the
+        $768{\times}14{\times}14$ stage-4 map is flattened into \textbf{196 visual tokens}. No gradient
+        reaches it.
+  \item \textbf{Bridge} (trained): Linear $768 \to 512$ + LayerNorm, plus a learned 2D position
+        embedding (one vector per row and per column, added), so the decoder knows where in the image
+        each token comes from. Its output is the decoder's \emph{memory}.
+  \item \textbf{Decoder} (trained): word embedding + learned 1D position, then \textbf{4 pre-LN
+        Transformer decoder layers} ($d=512$, 8 heads, feed-forward 2048, GELU, dropout 0.3),
+        a final LayerNorm and a linear layer to $|V|$ whose weights are \emph{tied} to the word
+        embedding. \textbf{17.8M trainable parameters}.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[page=2,width=\linewidth]{diagrams/convnext_captioning.pdf}
+\caption{One decoder layer (stacked 4 times, one after another) and scaled dot-product attention.
+Masked self-attention lets each word see only earlier words; cross-attention lets each word look at
+the 196 image tokens; 8 heads of 64 dimensions run in parallel inside each attention step.}
+\label{fig:cap-layer}
+\end{figure}
+
+\textbf{Parameter count} ($d = 512$, 8 heads, feed-forward 2048, 4 layers, $|V| = 1{,}142$, 27
+positions, $14{\times}14$ grid). Every count is weights + biases; a LayerNorm has $2d = 1{,}024$.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}llr@{}}
+\toprule
+Component & Computation & Parameters \\
+\midrule
+Self-attention (Q, K, V, output) & $4\,(512^2 + 512)$ & 1,050,624 \\
+Cross-attention (Q, K, V, output) & $4\,(512^2 + 512)$ & 1,050,624 \\
+Feed-forward $512 \to 2048 \to 512$ & $(512 \cdot 2048 + 2048) + (2048 \cdot 512 + 512)$ & 2,099,712 \\
+3 LayerNorms & $3 \cdot 1{,}024$ & 3,072 \\
+\textit{One decoder layer} & & \textit{4,204,032} \\
+\midrule
+4 decoder layers & $4 \times 4{,}204{,}032$ & 16,816,128 \\
+Final LayerNorm & $2 \cdot 512$ & 1,024 \\
+Word embedding & $1{,}142 \times 512$ & 584,704 \\
+1D position embedding & $27 \times 512$ & 13,824 \\
+Bridge: Linear $768 \to 512$ + LayerNorm & $(768 \cdot 512 + 512) + 1{,}024$ & 394,752 \\
+2D position embedding (rows + columns) & $2 \times 14 \times 512$ & 14,336 \\
+Output layer $512 \to |V|$ & tied to the word embedding & 0 \\
+\midrule
+\textbf{Total (trainable)} & & \textbf{17,824,768} \\
+\bottomrule
+\end{tabular}
+\caption{Trainable parameters of the caption model. The frozen ConvNeXt-T encoder (27.8M) is not
+counted. The decoder layers hold 94\% of the total, and their count grows with $d^2$.}
+\label{tab:cap-params}
+\end{table}
+
+\subsection{Training and decoding}
+\label{sec:cap-train}
+
+\begin{figure}[H]
+\centering
+\includegraphics[page=3,width=\linewidth]{diagrams/convnext_captioning.pdf}
+\caption{Caption preprocessing, training with teacher forcing, and autoregressive inference.}
+\label{fig:cap-train}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Cached features.} The encoder is frozen, so each image's 196 tokens are computed once
+        and stored in float16 (\code{src/data/caption\_data.py}). An epoch over the 49k pairs then
+        takes about 65\,s on a T4 instead of re-running ConvNeXt at 448\,px.
+  \item \textbf{Teacher forcing.} The decoder reads \code{<bos>} + caption and predicts caption +
+        \code{<eos>} at every position in one pass; the causal mask stops it from looking ahead.
+        Cross-entropy with label smoothing 0.1, \code{<pad>} positions ignored.
+  \item \textbf{Optimisation.} AdamW, peak LR $2{\times}10^{-4}$, one warmup epoch then cosine decay,
+        weight decay 0.05 (not on norms, biases, embeddings and position tables), gradient clipping
+        at 1.0, batch 64, up to 30 epochs.
+  \item \textbf{Model selection by validation loss}, with early stopping after 5 epochs without a
+        lower one. \emph{Not} by BLEU or CIDEr: Section~\ref{sec:cap-metrics} shows that both reward a
+        generic caption, while the cross-entropy is measured on each image's own references, which a
+        generic caption cannot fake.
+  \item \textbf{Decoding.} Generation starts from \code{<bos>} and appends one word at a time until
+        \code{<eos>} or 27 tokens. \emph{Greedy} decoding (beam 1) takes the most likely word at each
+        step. \emph{Beam search} with beam $k$ keeps the $k$ most likely partial captions at every step
+        and returns the best complete one, ranked by
+        $\log p / \text{length}^{0.7}$ so that short captions are not favoured.
+\end{itemize}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}X@{}}
+\toprule
+Loss & Definition \\
+\midrule
+Training (optimised) & token-level cross-entropy with label smoothing 0.1 over the vocabulary,
+$\mathcal{L} = -\frac{1}{N}\sum_{t:\,w_t \neq \text{pad}} \sum_{v} \tilde{y}_{t,v} \log p(v \mid w_{<t}, I)$,
+$\tilde{y}_t = 0.9\,\text{onehot}(w_t) + 0.1/|V|$; averaged over the $N$ non-\code{<pad>} tokens \\
+Validation (model selection) & the same cross-entropy \emph{without} label smoothing, i.e.\ the mean
+negative log-likelihood of the reference words (teacher forcing) \\
+\bottomrule
+\end{tabularx}
+\caption{Captioning loss (\code{caption\_loss} in \code{src/training/captioning/caption\_train.py}).
+Per epoch the CSV log holds \code{train\_loss}, \code{val\_loss} and the validation metrics of
+Section~\ref{sec:cap-metrics} on greedy captions (BLEU-1--4, ROUGE-L, CIDEr-D).}
+\label{tab:cap-loss}
+\end{table}
+
+\subsection{Metrics and the fixed-caption baseline}
+\label{sec:cap-metrics}
+
+Every generated caption is scored against \textbf{all 10 human references} of its image. The
+definitions follow the COCO caption evaluation (code: \code{src/evaluation/caption\_metrics.py}):
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l X@{}}
+\toprule
+Metric & What it measures \\
+\midrule
+BLEU-1\dots4 & corpus-level precision of the caption's 1- to 4-grams that appear in a reference (counts
+clipped to the reference), geometric mean, with a brevity penalty for captions shorter than the
+references. BLEU-4 is the headline number \\
+ROUGE-L & longest common subsequence with the best-matching reference, as an F-score ($\beta = 1.2$):
+rewards the right words in the right order, with gaps allowed \\
+CIDEr-D & cosine similarity of TF-IDF weighted 1--4-gram vectors: n-grams that appear in the references
+of \emph{many} images (``this bird has'') weigh little, image-specific ones weigh more. Clipped counts
+and a length penalty; reported $\times 100$ \\
+Distinct captions & how many different captions the model writes for the test set: a model that ignores
+the image writes one \\
+\bottomrule
+\end{tabularx}
+\caption{Captioning metrics.}
+\end{table}
+
+\textbf{The baseline to beat} gives every image the same caption: the most frequent training caption,
+\emph{``this bird has wings that are brown and has a white belly''}. It never looks at the image. Because
+CUB descriptions are so templated, it scores surprisingly high --- higher than a real human caption:
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Validation set & BLEU-1 & BLEU-4 & ROUGE-L & CIDEr & Length \\
+\midrule
+Fixed caption (10 references per image) & 87.63 & 57.90 & 70.97 & 40.0 & 12.0 \\
+One human caption vs.\ the other 9 & 74.29 & 24.47 & 49.02 & 24.8 & 16.4 \\
+\bottomrule
+\end{tabular}
+\caption{The fixed caption beats a held-out human caption on every metric. These metrics measure
+agreement with the \emph{typical} description, not correctness; this is why model selection uses the
+validation loss and why we always report the baseline and the number of distinct captions.}
+\label{tab:cap-human}
+\end{table}
+
+\subsection{Experiments}
+
+\textbf{Run 1 (dropout 0.1).} The first run overfit early: the validation loss reached its minimum
+(1.771) at epoch 7 and then rose to 1.873 by epoch 12, while the training loss kept falling. The
+decoder has 17.8M parameters for 4,977 images, and because the features are cached, it saw
+\emph{exactly the same inputs every epoch}, which made memorising the training captions easy.
+
+\textbf{Run 2 (the fixes).} Two changes against overfitting:
+\begin{itemize}
+  \item \textbf{Flipped features.} The features of every training image are also cached for its
+        horizontal flip; each training pair uses the plain or the flipped map at random. This doubles
+        the visual inputs at no cost per epoch. A flip changes no caption word (CUB captions do not say
+        left or right), and the 2D position embedding sees the flipped grid consistently.
+  \item \textbf{Dropout 0.1 $\to$ 0.3} in the decoder.
+\end{itemize}
+The overfitting disappeared: the validation loss kept falling until \textbf{epoch 15 (1.728)}, lower
+than run 1 ever reached, and training stopped at epoch 20 (Fig.~\ref{fig:cap-curves}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/caption_training.png}
+\caption{Training curves of the two runs. Run 2 is plotted from its full per-epoch log (20 epochs,
+\code{caption\_transformer.csv}); run 1's values come from its printed log, which starts at epoch 3.
+Shaded: the 5 epochs of early-stopping patience after run 2's best epoch, in which its validation loss
+stays flat (1.728--1.735) instead of rising like run 1's. Left: cross-entropy (train loss is higher
+because label smoothing and dropout act only during training). Middle and right: greedy captions on
+the 1,000 validation images. Epoch 1 of run 2 has the best BLEU-4 of the whole run while writing only
+6\% distinct captions: the metric rewards the template. BLEU-4 also jumps by 8 points between epochs
+15 and 16 while the loss barely moves, so it is too noisy to select a model by.}
+\label{fig:cap-curves}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}llccccccr@{}}
+\toprule
+Test set (5,794 images) & Decoding & BLEU-1 & BLEU-2 & BLEU-3 & BLEU-4 & ROUGE-L & CIDEr & Distinct \\
+\midrule
+Fixed-caption baseline & -- & 87.43 & 77.12 & 67.32 & 57.56 & 70.60 & 40.5 & 1 \\
+\midrule
+Run 1 (epoch 7) & greedy & 89.37 & 76.71 & 63.77 & 51.74 & 63.53 & 48.5 & 1,788 \\
+ & beam 3 & 91.86 & 83.73 & 75.39 & 67.53 & 75.28 & 85.2 & 322 \\
+ & beam 5 & 91.88 & 83.62 & 75.26 & 67.45 & 75.35 & 85.3 & 216 \\
+\midrule
+\textbf{Run 2 (epoch 15)} & greedy & 89.16 & 75.89 & 62.46 & 50.06 & 62.63 & 45.4 & 1,548 \\
+ & \textbf{beam 3} & \textbf{91.88} & \textbf{83.46} & \textbf{74.94} & \textbf{67.08} & \textbf{74.99} & \textbf{83.7} & 247 \\
+ & beam 5 & 91.85 & 83.34 & 74.78 & 66.93 & 74.91 & 83.6 & 194 \\
+\bottomrule
+\end{tabular}
+\caption{Captioning results on the test split. Mean caption length: 13.5 (greedy) and 12.1 (beam)
+words; the references average about 16.}
+\label{tab:cap}
+\end{table}
+
+\textbf{Findings.}
+\begin{itemize}
+  \item \textbf{Beam search beats the baseline on every metric.} With beam 3, BLEU-4 is +9.5 points
+        above the fixed caption and CIDEr more than doubles (83.7 vs.\ 40.5). Greedy decoding loses to
+        the baseline on BLEU-3/4 and ROUGE-L, but still wins on CIDEr (45.4 vs.\ 40.5), the metric that
+        discounts template n-grams.
+  \item \textbf{Beam search trades diversity for score.} It returns the caption the model finds most
+        likely as a whole, which for CUB is usually a common phrasing; distinct captions fall from
+        1,548 to 247. Beam 5 finds nothing better than beam 3 and is even less diverse, so
+        \textbf{beam 3} is our setting.
+  \item \textbf{The fixes cured the overfitting, not the captions.} Run 2 has a clearly lower
+        validation loss, yet its test scores are within 1.5 points of run 1 (BLEU-4 67.08 vs.\ 67.53,
+        CIDEr 83.7 vs.\ 85.2) with fewer distinct captions. A lower loss means the model spreads its
+        probability better over the ways annotators describe a bird; the single most likely caption that
+        beam search returns is then, if anything, more ``average''. With one run each, differences of
+        this size are within run-to-run variation.
+  \item \textbf{What limits the model is the input, not the decoder.} The decoder only sees fixed
+        features from 4,977 training images; regularisation stops it from memorising, but cannot add
+        visual detail that the features do not carry. We therefore did not tune the decoder further.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/caption_samples.png}
+\caption{Generated captions (final model, beam 3; orange) next to one human reference (grey) for six
+random test images. The species name is shown for orientation only; the model never sees it.}
+\label{fig:cap-samples}
+\end{figure}
+
+\textbf{What the samples show} (Fig.~\ref{fig:cap-samples}):
+\begin{itemize}
+  \item \textbf{The dominant colours are usually right.} Yellow with black for the warbler, white with
+        grey and a long beak for the gull, brown wings and a white belly for the jaeger, dark wings and a
+        white belly for the kingfisher. Even ``blue with black'' for the Brewer's blackbird is defensible:
+        its black plumage has a blue-green gloss.
+  \item \textbf{Every caption is one of two templates}: ``this bird is \emph{X} with \emph{Y} and has a
+        \emph{Z} beak'' or ``this bird has wings that are \emph{X} and has a \emph{Y} belly''. The model
+        fills the colour and size slots from the image, but the sentence around them is fixed. This is the
+        cost of beam search seen in Table~\ref{tab:cap} (247 distinct captions for 5,794 test images): it
+        returns the most probable phrasing, and for CUB that is the template.
+  \item \textbf{The most distinctive feature is often missed.} The finch's red head becomes a ``red
+        belly'', and none of the six captions mentions the parts the humans single out (eyebrow, coverts,
+        nape, crown, tail length). ``Very short beak'' is reused for two birds with quite different bills.
+        These fine details need finer visual input than the $14{\times}14$ grid of a frozen encoder
+        (Section~\ref{sec:limits}).
+  \item \textbf{The human references are noisy too}: ``this \emph{board} has a large head'' is a typo
+        that survives cleaning, and two references for the same image rarely share many words, which is
+        why the metrics compare against all ten.
+\end{itemize}
+
+% ================================================================== benchmark
+\section{Benchmarking}
+\label{sec:bench}
+
+The project asks to compare our models with open-source models or published results, on the same
+split and with the same metrics. \textbf{Classification} is compared with published CUB-200 results
+in Section 5 (Fig.~\ref{fig:published-ref}).
+
+\subsection{Captioning: BLIP, zero-shot}
+
+Published captioning results on CUB are rare and use other splits and preprocessing, so we ran an
+open-source captioner ourselves (\code{src/evaluation/caption\_benchmark.py}): \textbf{BLIP}
+(\code{Salesforce/blip-image-captioning-base}, Li et al.\ 2022), a ViT image encoder and a BERT-style
+Transformer decoder with cross-attention, pretrained on about 129M image--text pairs and fine-tuned on
+COCO captions. It is used \textbf{zero-shot}: it has never seen a CUB caption. The comparison is fair in
+the sense the project defines: the same 5,794 test images, the same 10 cleaned references, BLIP's output
+cleaned with the same \code{clean\_caption}, the same metric code and the same beam 3.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lccccccr@{}}
+\toprule
+Test set, beam 3 & BLEU-1 & BLEU-4 & ROUGE-L & CIDEr & Length & Distinct & Params \\
+\midrule
+\textbf{Ours} (frozen ConvNeXt + decoder) & \textbf{91.88} & \textbf{67.08} & \textbf{74.99} & \textbf{83.7} & 12.1 & 247 & 28M + 17.8M \\
+Fixed-caption baseline & 87.43 & 57.56 & 70.60 & 40.5 & 12.0 & 1 & -- \\
+BLIP base, zero-shot & 43.20 & 7.46 & 32.25 & 3.4 & 8.1 & 1,448 & $\sim$250M \\
+BLIP base, prompt ``this bird has'' & 45.21 & 19.53 & 47.54 & 16.3 & 6.8 & 615 & $\sim$250M \\
+\bottomrule
+\end{tabular}
+\caption{Captioning benchmark (\code{python -m src.cli benchmark -{}-task captioning}).}
+\label{tab:bench-cap}
+\end{table}
+
+\textbf{Where the differences come from.}
+\begin{itemize}
+  \item \textbf{Style, not sight.} BLIP describes the scene in COCO style, e.g.\ \emph{``a bird is flying
+        over the ocean''}, while the reference describes the bird part by part (\emph{``the medium sized
+        bird has a dark grey color a black downward curved beak and long wings''}). BLEU, ROUGE and CIDEr
+        only count exact word matches, so a correct scene description earns almost nothing.
+  \item \textbf{Length.} BLIP's captions are about half as long as the references (8.1 vs.\ about 16
+        words), and BLEU's brevity penalty cuts its score further.
+  \item \textbf{A prompt shows how much is style.} Making BLIP continue \emph{``this bird has''} (for
+        example \emph{``this bird has a long tail''}) changes nothing in what the model sees, yet raises
+        CIDEr from 3.4 to 16.3 and BLEU-4 from 7.5 to 19.5.
+  \item \textbf{Our model's advantage is training on the target domain}: it learned CUB's vocabulary,
+        sentence patterns and the attributes annotators mention, with a far smaller decoder. BLIP's
+        advantage, general visual knowledge from web-scale data, is not what these metrics reward. A
+        fairer test of the architectures would fine-tune BLIP on the same CUB training captions
+        (Section~\ref{sec:limits}).
+\end{itemize}
+
+\subsection{Colorization}
+
+\todobox{\textbf{Colorization benchmark (missing).} No open-source colorizer has been run on our test
+split yet. Suggested: run a published model with released weights (e.g.\ Zhang et al.\ 2016,
+``Colorful Image Colorization'', or DeOldify) on the same 5,790 test images at 256\,px, convert its
+output to RGB the same way, and score it with \code{evaluate\_colorization} (PSNR, MAE), next to
+Table~\ref{tab:color}. Explain the differences (training data, loss, resolution) as for captioning.}
+
+% ================================================================== tuning M2
+\section{Hyperparameter tuning in Milestone 2}
+
+Tuning is optional in Milestone 2 (it was done for Task 1, Section 7). The Milestone 2 settings were
+chosen by reasoning rather than search, and each is documented above with its reason: the L1 loss and
+GAN weight (Pix2Pix ratio), the frozen phase and the two learning rates for colorization; the
+vocabulary threshold, caption length, dropout and decoding beam for captioning. The two captioning runs
+and the beam sizes 1/3/5 (Table~\ref{tab:cap}) are the only systematic comparisons.
+
+% ================================================================== tracking
+\section{Experiment tracking}
+\label{sec:tracking}
+
+Every run records its full history and settings to disk:
+\begingroup\sloppy
+\begin{itemize}
+  \item \textbf{Per-epoch CSV logs} next to each checkpoint (losses, accuracies or PSNR/MAE or
+        BLEU/ROUGE/CIDEr, learning rate, epoch time), for example
+        \code{convnext\_tiny\_448.csv}, \code{caption\_transformer.csv} and
+        \code{colorization\_unet.csv} in \code{checkpoints/}.
+  \item \textbf{Checkpoints with metadata}: configuration, epoch, validation score, and for captioning
+        the decoder's configuration and vocabulary, so every model can be rebuilt from its file alone.
+  \item \textbf{Search summaries} (one row per trial) and \textbf{test exports}
+        (\code{outputs/experiments/}, \code{outputs/comparison/}, prediction CSVs).
+\end{itemize}
+\endgroup
+
+\textbf{MLflow (Task 2.1).} The colorization runs are tracked with MLflow
+(\code{notebooks/colorization\_mlflow\_kaggle.ipynb}). The trainer runs through the CLI as usual;
+the notebook logs each new epoch to MLflow as soon as it is written, so a crashed run keeps every
+finished epoch. The experiment \code{task2.1-colorization} holds three runs:
+\begin{itemize}
+  \item \textbf{Parameters:} loss, epochs, frozen epochs, batch size, image size, encoder and decoder
+        learning rates, weight decay, scheduler, seed, encoder checkpoint; for the GAN also its weight and
+        the discriminator's learning rate and betas. Tags: git commit, checkpoint path, selection rule.
+  \item \textbf{Metrics per epoch:} train and val L1, val PSNR and MAE, epoch time, frozen flag; for the
+        GAN the adversarial and discriminator losses. \textbf{Test metrics} once per run.
+  \item \textbf{Artifacts:} the CSV log, the curve figures and the L1-vs-GAN image grid.
+\end{itemize}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+MLflow run & Loss & Epochs & Final val PSNR & Test PSNR & Test MAE & Test L1 \\
+\midrule
+\code{unet-l1} & l1 & 20 & 24.94 & 24.74 & 10.96 & 0.073 \\
+\code{unet-gan} & gan & 20 & 23.28 & 23.09 & 12.95 & 0.085 \\
+\code{grayscale-reference} & none & -- & -- & 22.61 & 14.97 & 0.103 \\
+\bottomrule
+\end{tabular}
+\caption{Export of the MLflow experiment (\code{mlflow\_runs.csv}). ``Final val PSNR'' is the last
+logged epoch; the L1 checkpoint itself is from epoch 16 (24.95\,dB).}
+\label{tab:mlflow}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/mlflow_runs.png}
+\caption{MLflow UI, run list of the experiment \code{task2.1-colorization}: the three runs with their
+key parameters (loss, epochs, frozen epochs, GAN weight) and metrics (final val PSNR, test PSNR, MAE,
+L1). \code{grayscale-reference} has no training, so its training parameters are empty.}
+\label{fig:mlflow-runs}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/mlflow_val_charts.png}
+\caption{MLflow UI, chart view filtered to the validation metrics: \code{val\_l1}, \code{val\_mae} and
+\code{val\_psnr} per epoch for \code{unet-l1} (pink) and \code{unet-gan} (black), drawn by MLflow from
+the logged metric history (the same values as Fig.~\ref{fig:color-curves}).}
+\label{fig:mlflow-charts}
+\end{figure}
+
+\textbf{Scope.} Only the Milestone 2 colorization runs are tracked in MLflow. The classification and
+captioning runs were trained before it was added; their records are the per-epoch CSV logs and
+checkpoint metadata listed above, which hold the same information (settings, per-epoch metrics, test
+results) without the UI.
+
+% ================================================================== selection
+\section{Final selection}
+\label{sec:final}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}p{4.3cm} X@{}}
+\toprule
+Task & Final model & Why \\
+\midrule
+Classification & ConvNeXt-T, 448\,px & best on every accuracy metric (89.1\% top-1, 98.0\% top-5) and lowest
+NLL; Grad-CAM on diagnostic parts. The scratch CNN is the required from-scratch baseline \\
+Colorization & U-Net, L1 loss \newline (\code{colorization\_unet.pt}) & best on every metric (test PSNR 24.74\,dB, MAE 10.96, +2.1\,dB over grayscale) and faithful colours;
+the GAN variant is more vivid but invents wrong colours and halos (Fig.~\ref{fig:color-samples}) \\
+Captioning & ConvNeXt + Transformer, run 2, \newline beam 3 (\code{caption\_transformer.pt}) & selected by
+the rule fixed in advance (lowest validation loss); beats the fixed-caption baseline on every metric
+(CIDEr 83.7 vs.\ 40.5). Run 1 scores slightly higher on test, but choosing by the test set would turn it
+into a tuning set \\
+\bottomrule
+\end{tabularx}
+\caption{Final models. All weights:
+\href{https://drive.google.com/drive/folders/1c44ZOdP02Eyf7gKq_A-AaPJItPZ4xohs?usp=sharing}{Google Drive}.}
+\end{table}
+
+% ================================================================== limits
+\section{Failures and limitations}
+\label{sec:limits}
+
+\textbf{What did not work.}
+\begin{itemize}
+  \item \textbf{Captioning run 1 overfit} after 7 epochs (cached features are identical every epoch).
+        Flipped features and dropout 0.3 fixed the overfitting but did not improve the test scores.
+  \item \textbf{Greedy decoding loses to a fixed sentence} on BLEU-4 and ROUGE-L. Only beam search
+        beats the baseline on every metric, at the cost of caption diversity.
+  \item \textbf{The GAN loss lowers PSNR} (Table~\ref{tab:color}). This is expected, since PSNR
+        rewards cautious colours, but it means our metrics cannot show what the GAN is for; that has to
+        be judged by eye.
+\end{itemize}
+
+\textbf{Limitations.}
+\begin{itemize}
+  \item \textbf{Metrics.} BLEU, ROUGE and CIDEr measure agreement with typical CUB wording, not
+        correctness: a fixed caption beats a human one (Table~\ref{tab:cap-human}). PSNR and MAE favour
+        dull colours and do not measure realism.
+  \item \textbf{Vocabulary.} The decoder can only produce the 1,138 words seen at least 5 times in
+        training captions; synonyms outside it can never be generated (although n-gram metrics would not
+        reward them either).
+  \item \textbf{Single runs.} Every configuration was trained once; differences of one or two points
+        are within run-to-run variation.
+  \item \textbf{Resolution mismatch.} The encoder was trained at 448\,px but colorization runs at
+        256\,px, where its features are less detailed.
+  \item \textbf{Benchmark fairness.} BLIP is evaluated zero-shot against a model trained on CUB captions.
+\end{itemize}
+
+\textbf{What we would try next.} Fine-tune BLIP on the CUB training captions for a like-for-like
+benchmark; a pretrained language decoder (e.g.\ GPT-2 with cross-attention) on our frozen encoder;
+diverse beam search or sampling to keep captions varied; optimising CIDEr directly (self-critical
+sequence training); a perceptual or colourfulness metric (or a small user study) for colorization;
+several seeds per configuration.
+
+% ================================================================== reproduce
+\section{Reproducing the results}
+
+\begin{small}
+\begin{verbatim}
+pip install -r requirements.txt
+# Task 1: classification (see Milestone 1)
+python -m src.cli train    --model convnext --mode fine_tune_all --epochs 30
+python -m src.cli evaluate --model convnext --tta
+python -m src.cli gradcam  --model convnext --image path/to/bird.jpg
+# Task 2.1: colorization (needs checkpoints/convnext_tiny_448.pt)
+python -m src.cli train    --task colorization --epochs 20 --freeze-epochs 3            # L1
+python -m src.cli train    --task colorization --epochs 20 --freeze-epochs 3 --loss gan
+python -m src.cli evaluate --task colorization --split test
+python -m src.cli predict  --task colorization --image path/to/bird.jpg
+# Task 2.2: captioning (needs checkpoints/convnext_tiny_448.pt)
+python -m src.cli train    --task captioning --epochs 30
+python -m src.cli evaluate --task captioning --split test --beam-size 3
+python -m src.cli predict  --task captioning --image path/to/bird.jpg
+python -m src.cli predict-random --task captioning --count 6
+# Benchmark: BLIP zero-shot with our metrics
+python -m src.cli benchmark --task captioning --model blip-base --split test
+python -m src.cli benchmark --task captioning --model blip-base --prompt "this bird has"
+\end{verbatim}
+\end{small}
+GPU runs use the Kaggle notebooks in \code{notebooks/} (\code{colorization\_kaggle.ipynb},
+\code{captioning\_kaggle.ipynb}), which clone the repository and call the same CLI.
+
+% ================================================================== team
+\section{Team contributions}
+
+\todobox{\textbf{Team contributions (required, Section 7 item 12).} List who did what for each
+member, matching the GitHub history, e.g.\ EDA and data pipeline, scratch CNN, ConvNeXt, ResNet-18,
+Grad-CAM, tuning, colorization, captioning, benchmarking, report.}
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Member & Contributions \\
+\midrule
+Hady Abdelaziz & \\
+Nagy Ahmed & \\
+John George & \\
+Peter Maged & \\
+Abdelrhman Mohammed & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ================================================================== references
+\section*{References}
+\begin{small}
+\begin{enumerate}[label={[\arabic*]}, leftmargin=2em]
+  \item C.~Wah, S.~Branson, P.~Welinder, P.~Perona, S.~Belongie. The Caltech-UCSD Birds-200-2011 Dataset. Caltech, 2011.
+  \item S.~Reed, Z.~Akata, H.~Lee, B.~Schiele. Learning Deep Representations of Fine-Grained Visual Descriptions. CVPR 2016.
+  \item K.~He, X.~Zhang, S.~Ren, J.~Sun. Deep Residual Learning for Image Recognition. CVPR 2016.
+  \item Z.~Liu, H.~Mao, C.-Y.~Wu, C.~Feichtenhofer, T.~Darrell, S.~Xie. A ConvNet for the 2020s. CVPR 2022.
+  \item R.~R.~Selvaraju et al. Grad-CAM: Visual Explanations from Deep Networks via Gradient-based Localization. ICCV 2017.
+  \item M.~Oquab et al. DINOv2: Learning Robust Visual Features without Supervision. TMLR 2024.
+  \item O.~Ronneberger, P.~Fischer, T.~Brox. U-Net: Convolutional Networks for Biomedical Image Segmentation. MICCAI 2015.
+  \item R.~Zhang, P.~Isola, A.~A.~Efros. Colorful Image Colorization. ECCV 2016.
+  \item P.~Isola, J.-Y.~Zhu, T.~Zhou, A.~A.~Efros. Image-to-Image Translation with Conditional Adversarial Networks (Pix2Pix). CVPR 2017.
+  \item A.~Vaswani et al. Attention Is All You Need. NeurIPS 2017.
+  \item K.~Xu et al. Show, Attend and Tell: Neural Image Caption Generation with Visual Attention. ICML 2015.
+  \item K.~Papineni, S.~Roukos, T.~Ward, W.-J.~Zhu. BLEU: a Method for Automatic Evaluation of Machine Translation. ACL 2002.
+  \item C.-Y.~Lin. ROUGE: A Package for Automatic Evaluation of Summaries. ACL Workshop 2004.
+  \item R.~Vedantam, C.~L.~Zitnick, D.~Parikh. CIDEr: Consensus-based Image Description Evaluation. CVPR 2015.
+  \item J.~Li, D.~Li, C.~Xiong, S.~Hoi. BLIP: Bootstrapping Language-Image Pre-training for Unified Vision-Language Understanding and Generation. ICML 2022.
+  \item R.~Wightman. PyTorch Image Models (timm). GitHub, 2019. Hugging Face Transformers and Datasets libraries.
+\end{enumerate}
+\end{small}
+
+\end{document}
