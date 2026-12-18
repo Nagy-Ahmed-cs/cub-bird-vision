@@ -49,7 +49,10 @@ DEFAULT_WEIGHTS = {
 }
 
 
-COLORIZATION_WEIGHTS = REPO_ROOT / "checkpoints" / "colorization_unet.pt"
+# The L1 U-Net: the name training saves it under, else the renamed copy. The GAN
+# model is used with --weights checkpoints/colorization_unet_gan.pt.
+COLORIZATION_WEIGHTS = [REPO_ROOT / "checkpoints" / "colorization_unet.pt",
+                        REPO_ROOT / "checkpoints" / "colorization_unet_L1.pt"]
 CAPTIONING_WEIGHTS = REPO_ROOT / "checkpoints" / "caption_transformer.pt"
 
 
@@ -276,7 +279,7 @@ def load_colorizer(args):
     from src.inference.colorize import load_colorizer as load
     from src.training.colorization.colorization_train import get_device
 
-    weights = args.weights or COLORIZATION_WEIGHTS
+    weights = args.weights or next((p for p in COLORIZATION_WEIGHTS if p.exists()), COLORIZATION_WEIGHTS[0])
     device = args.device or get_device()
     model, img_size = load(weights, device)
     print(f"Using {device} | colorization U-Net | weights: {weights}")
