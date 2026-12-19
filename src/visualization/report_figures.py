@@ -121,16 +121,19 @@ def fig_class_distribution(train, test, names, out_dir):
     order = np.argsort(te, kind="stable")
     x = np.arange(len(names))
 
-    fig, ax = plt.subplots(figsize=(7.2, 3.0))
-    ax.bar(x, te[order], width=0.8, color=COLOR["convnext"], label=f"test ({te.sum():,} images)")
-    ax.plot(x, tr[order], color=COLOR["scratch"], linewidth=2,
-            label=f"train ({tr.sum():,} images)")
-    ax.set_xlim(-1, len(names))
-    ax.set_ylim(0, 34)
-    ax.set_xticks([])
-    ax.set_xlabel("200 species, sorted by number of test images")
-    ax.set_ylabel("Images per species")
-    legend_above(ax)
+    # One panel per split, same y-scale, each sorted by its own counts.
+    fig, axes = plt.subplots(2, 1, figsize=(7.2, 4.6), sharey=True)
+    for ax, counts, split, color in ((axes[0], tr, "Train", COLOR["scratch"]),
+                                     (axes[1], te, "Test", COLOR["convnext"])):
+        ax.bar(x, np.sort(counts, kind="stable"), width=0.8, color=color)
+        ax.set_title(f"{split} split: {counts.sum():,} images, {counts.min()}–{counts.max()} per species",
+                     loc="left")
+        ax.set_xlim(-1, len(names))
+        ax.set_ylim(0, 34)
+        ax.set_xticks([])
+        ax.set_ylabel("Images per species")
+    axes[1].set_xlabel("200 species, sorted by number of images (fewest on the left)")
+    fig.tight_layout(h_pad=1.5)
     save(fig, out_dir, "eda_class_distribution")
     return {"train_min": int(tr.min()), "train_max": int(tr.max()), "test_min": int(te.min()),
             "test_max": int(te.max()), "test_below_25": int((te < 25).sum()),

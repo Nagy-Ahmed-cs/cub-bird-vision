@@ -161,11 +161,12 @@ Duplicate pairs & 23 & 12 train$\leftrightarrow$test, 5 train$\leftrightarrow$tr
 
 \subsection{Class distribution}
 
-Fig.~\ref{fig:classes} shows the number of images per species in each split.
+Fig.~\ref{fig:classes} shows the number of images per species, with one panel per split.
 \begin{figure}[!tbp]
 \centering
-\includegraphics[width=0.74\linewidth]{figures/eda_class_distribution.png}
-\caption{Images per species. Train is balanced (29--30 per class). Test varies from 11 to 30:
+\includegraphics[width=0.8\linewidth]{figures/eda_class_distribution.png}
+\caption{Images per species, train (top) and test (bottom). In each panel the species are sorted
+by their own count. Train is balanced (29--30 per class). Test varies from 11 to 30:
 148 species have 30 test images, and 14 have fewer than 25. The smallest are Least Auklet (11),
 Crested Auklet (14), Spotted Catbird (15) and Rhinoceros Auklet (18).}
 \label{fig:classes}
@@ -1756,27 +1757,6 @@ python -m src.cli benchmark --task captioning --model blip-base --prompt "this b
 \end{small}
 GPU runs use the Kaggle notebooks in \code{notebooks/} (\code{colorization\_kaggle.ipynb},
 \code{captioning\_kaggle.ipynb}), which clone the repository and call the same CLI.
-
-% ================================================================== team
-\section{Team contributions}
-
-\todobox{\textbf{Team contributions (required, Section 7 item 12).} List who did what for each
-member, matching the GitHub history, e.g.\ EDA and data pipeline, scratch CNN, ConvNeXt, ResNet-18,
-Grad-CAM, tuning, colorization, captioning, benchmarking, report.}
-
-\begin{center}\small
-\begin{tabular}{@{}ll@{}}
-\toprule
-Member & Contributions \\
-\midrule
-Hady Abdelaziz & \\
-Nagy Ahmed & \\
-John George & \\
-Peter Maged & \\
-Abdelrhman Mohammed & \\
-\bottomrule
-\end{tabular}
-\end{center}
 
 % ================================================================== references
 \section*{References}

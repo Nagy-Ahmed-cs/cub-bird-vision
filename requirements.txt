@@ -51,3 +51,6 @@ grad-cam
 # Notebook Support (experimentation only)
 jupyter
 ipykernel
+
+# GUI (streamlit run app.py)
+streamlit
